@@ -1,149 +1,581 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Serviços, preços e informações da Mauro Cortes.">
-    <title>Mauro Cortes</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta
+    name="description"
+    content="Conheça os serviços, preços e trabalhos da barbearia Mauro Cortes, em Salvador."
+  >
+  <meta name="theme-color" content="#FAF8F5">
 
-    <link rel="stylesheet" href="css/style.css">
+  <title>Mauro Cortes | Barbearia</title>
+
+  <!-- Favicons -->
+  <link
+    rel="icon"
+    type="image/png"
+    href="imgs/favicon-light.png"
+    media="(prefers-color-scheme: light)"
+  >
+
+  <link
+    rel="icon"
+    type="image/png"
+    href="imgs/favicon-dark.png"
+    media="(prefers-color-scheme: dark)"
+  >
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  >
+
+  <!-- Main image -->
+  <link
+    rel="preload"
+    href="imgs/hero-mauro.webp"
+    as="image"
+  >
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Scripts -->
+  <script src="js/script.js" defer></script>
+  <script src="js/payments.js" defer></script>
 </head>
+
 <body>
+  <a class="skip-link" href="#main">
+    Pular para o conteúdo
+  </a>
 
-    <header class="site-header">
-        <div class="container header-content">
-            <a href="#" class="logo" aria-label="Mauro Cortes - início">
-                <img src="imgs/logo.png" alt="Logo Mauro Cortes">
+  <!-- Header -->
+  <header class="site-header">
+    <div class="container header-content">
+
+      <a
+        href="#inicio"
+        class="brand"
+        aria-label="Mauro Cortes, início"
+      >
+        <img
+          src="imgs/logo-mauro.png"
+          alt="Mauro Cortes Barbearia"
+          class="brand-logo"
+        >
+      </a>
+
+      <nav
+        class="desktop-nav"
+        aria-label="Navegação principal"
+      >
+        <a href="#inicio">Início</a>
+        <a href="#servicos">Serviços</a>
+        <a href="#portfolio">Portfólio</a>
+        <a href="#contato">Contato</a>
+      </nav>
+
+      <button
+        id="header-cart"
+        class="header-cart"
+        type="button"
+        aria-label="Abrir carrinho"
+      >
+        <span class="cart-label">Meu carrinho</span>
+
+        <span class="cart-icon" aria-hidden="true">
+          ＋
+        </span>
+
+        <span
+          id="header-cart-count"
+          class="cart-counter"
+        >
+          0
+        </span>
+      </button>
+
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- Hero -->
+    <section id="inicio" class="hero">
+      <div class="container hero-content">
+
+        <div class="hero-text-content">
+          <p class="eyebrow">
+            <span class="eyebrow-line"></span>
+            TRADIÇÃO & ESTILO
+          </p>
+
+          <h1>
+            Mais que um corte.
+            <span>Seu estilo, nossa arte.</span>
+          </h1>
+
+          <p class="hero-description">
+            Serviços, preços e atendimento sem complicação.
+            Conheça nosso trabalho e encontre o estilo
+            que combina com você.
+          </p>
+
+          <div class="hero-actions">
+            <a
+              href="#servicos"
+              class="button button-primary"
+            >
+              Conhecer serviços
+              <span aria-hidden="true">↗</span>
             </a>
-        </div>
-    </header>
 
-    <main>
-        <section class="hero">
-            <div class="container">
-                <p class="eyebrow">BARBEARIA</p>
-                <h1>Mauro Cortes</h1>
-                <p class="hero-text">
-                    Serviços, preços e atendimento sem complicação.
-                </p>
-
-                <a href="#servicos" class="secondary-link">Ver serviços</a>
-            </div>
-        </section>
-
-        <section class="services-section" id="servicos">
-            <div class="container">
-                <div class="section-heading">
-                    <p class="eyebrow">TABELA DE PREÇOS</p>
-                    <h2>Serviços</h2>
-                    <p>Categorias para consultar os valores:</p>
-                </div>
-
-                <div class="category-buttons" aria-label="Categorias de serviços">
-                    <button class="category-button active" data-category="cortes">Cortes</button>
-                    <button class="category-button" data-category="barba">Barba & Acabamentos</button>
-                    <button class="category-button" data-category="coloracao">Coloração</button>
-                    <button class="category-button" data-category="combos">Combos</button>
-                </div>
-
-                <div class="service-list" id="service-list"></div>
-            </div>
-        </section>
-
-        <section class="gallery-section" id="galeria">
-            <div class="container">
-                <div class="section-heading">
-                    <p class="eyebrow">PORTFÓLIO</p>
-                    <h2>Galeria</h2>
-                </div>
-                
-                <div class="gallery-scroll">
-                    <div class="gallery-item"><img src="imgs/corte-simples.png" alt="Trabalho 1" loading="lazy"></div>
-                    <div class="gallery-item"><img src="imgs/corte-barba.png" alt="Trabalho 2" loading="lazy"></div>
-                    <div class="gallery-item"><img src="imgs/corte-coloracao.png" alt="Trabalho 3" loading="lazy"></div>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <footer class="site-footer">
-        <div class="container footer-content">
-            <div class="footer-brand">
-                <div class="footer-logo">
-                    <img src="imgs/logo.png" alt="Logo Mauro Cortes">
-                </div>
-
-                <strong>Mauro Cortes</strong>
-                <p>Cortes, barba e acabamento.</p>
-            </div>
-
-            <div class="footer-info">
-                <div>
-                    <h3>Horários</h3>
-                    <p>Segunda a sábado</p>
-                    <p>A definir</p>
-                </div>
-
-                <div>
-                    <h3>Contato</h3>
-                    <p>WhatsApp: (71) 99184-6150</p>
-                    <p>Instagram: @maurocortesf</p>
-                </div>
-
-                <div>
-                    <h3>Endereço</h3>
-                    <a href="https://maps.app.goo.gl/zQnCDeunT6uKWLCv8"
-                    target="_blank" rel="noopener noreferrer"
-                    class="footer-link">
-                        <p><strong>Ver no mapa →</strong> <br>
-                            R. Jorn. Regina Célia Santana Dias, 10 - Canabrava, Salvador - BA, 41260-045</p>
-                    </a>
-                </div>
-            </div>
+            <a
+              href="#portfolio"
+              class="text-link"
+            >
+              Ver nosso trabalho
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
         </div>
 
-        <div class="container copyright">
-            <p>© 2026 Mauro Cortes.</p>
-        </div>
-    </footer>
+        <div class="hero-image-wrapper">
+          <img
+            src="imgs/hero-mauro.webp"
+            alt="Corte com cachos e mechas realizado na Mauro Cortes"
+            class="hero-image"
+            width="960"
+            height="1280"
+            fetchpriority="high"
+          >
 
-    <!-- Botão Flutuante do Carrinho -->
-    <button id="cart-fab" class="cart-fab" aria-label="Abrir carrinho">
-        🛒 Carrinho (<span id="cart-count">0</span>)
-    </button>
-
-    <!-- Modal do Carrinho -->
-    <div id="cart-overlay" class="cart-overlay">
-        <div class="cart-modal">
-            <div class="cart-header">
-                <h3>Serviços Selecionados</h3>
-                <button id="close-cart" class="close-cart">&times;</button>
-            </div>
-            
-            <div id="cart-items" class="cart-items">
-                <p class="empty-cart">O seu carrinho está vazio.</p>
-            </div>
-            
-            <div class="cart-footer">
-                <div class="cart-total-row">
-                    <span>Total:</span>
-                    <strong>R$ <span id="cart-total">0,00</span></strong>
-                </div>
-                <button id="btn-generate-pix" class="primary-button" disabled>Gerar PIX Copia e Cola</button>
-                
-                <div id="pix-result" class="pix-result" style="display: none;">
-                    <p>Copie o código abaixo e pague na sua app do banco:</p>
-                    <textarea id="pix-code" readonly rows="4"></textarea>
-                    <button id="btn-copy-pix" class="header-button" style="width: 100%; text-align: center; margin-top: 10px;">Copiar Código PIX</button>
-                </div>
-            </div>
+          <div class="hero-image-caption">
+            PRECISÃO EM CADA DETALHE
+          </div>
         </div>
+
+      </div>
+    </section>
+
+    <!-- Services -->
+    <section
+      id="servicos"
+      class="services-section section-padding"
+    >
+      <div class="container">
+
+        <div class="section-heading">
+          <p class="eyebrow">O QUE FAZEMOS</p>
+
+          <h2>Nossos serviços</h2>
+
+          <p>
+            Conheça nossos serviços e consulte os valores
+            antes do seu atendimento.
+          </p>
+        </div>
+
+        <div
+          class="category-buttons"
+          role="group"
+          aria-label="Categorias de serviços"
+        >
+          <button
+            class="category-button active"
+            type="button"
+            data-category="cortes"
+            aria-pressed="true"
+          >
+            Cortes
+          </button>
+
+          <button
+            class="category-button"
+            type="button"
+            data-category="barba"
+            aria-pressed="false"
+          >
+            Barba & Acabamentos
+          </button>
+
+          <button
+            class="category-button"
+            type="button"
+            data-category="coloracao"
+            aria-pressed="false"
+          >
+            Coloração
+          </button>
+
+          <button
+            class="category-button"
+            type="button"
+            data-category="combos"
+            aria-pressed="false"
+          >
+            Combos
+          </button>
+        </div>
+
+        <div class="services-layout">
+
+          <div
+            id="service-list"
+            class="service-list"
+            aria-live="polite"
+          ></div>
+
+          <div class="service-image-wrapper">
+            <img
+              id="category-image"
+              src="imgs/servicos/servicos-1.webp"
+              alt="Exemplo de corte realizado na barbearia"
+              width="960"
+              height="1280"
+              loading="lazy"
+              decoding="async"
+            >
+
+            <span class="service-image-caption">
+              MAURO CORTES · SERVIÇOS
+            </span>
+          </div>
+
+        </div>
+
+        <p class="services-note">
+          Os serviços com preços “a partir de” podem sofrer
+          alterações conforme o atendimento realizado.
+        </p>
+
+        <button
+          id="services-cart-button"
+          class="button button-outline services-cart-button"
+          type="button"
+        >
+          Selecionar serviços utilizados
+          <span aria-hidden="true">↗</span>
+        </button>
+
+      </div>
+    </section>
+
+    <!-- Portfolio -->
+    <section
+      id="portfolio"
+      class="portfolio-section section-padding"
+    >
+      <div class="container">
+
+        <div class="portfolio-heading">
+
+          <div class="section-heading">
+            <p class="eyebrow">PORTFÓLIO</p>
+
+            <h2>Nosso trabalho</h2>
+
+            <p>
+              Cada corte tem sua personalidade.
+              Confira alguns trabalhos realizados.
+            </p>
+          </div>
+
+          <a
+            href="https://www.instagram.com/maurocortesf/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-link portfolio-instagram"
+          >
+            Ver no Instagram
+            <span aria-hidden="true">↗</span>
+          </a>
+
+        </div>
+
+        <div class="carousel-wrapper">
+
+          <div
+            id="portfolio-carousel"
+            class="carousel-track"
+            role="region"
+            aria-roledescription="carrossel"
+            aria-label="Fotografias do portfólio Mauro Cortes"
+            tabindex="0"
+          >
+            <!-- Images inserted by script.js -->
+          </div>
+
+          <div class="carousel-controls">
+
+            <div class="carousel-pagination">
+              <span id="carousel-current">01</span>
+              <span class="pagination-separator">/</span>
+              <span id="carousel-total">13</span>
+            </div>
+
+            <div class="carousel-buttons">
+
+              <button
+                id="carousel-prev"
+                class="carousel-arrow"
+                type="button"
+                aria-label="Fotografia anterior"
+              >
+                ←
+              </button>
+
+              <button
+                id="carousel-next"
+                class="carousel-arrow"
+                type="button"
+                aria-label="Próxima fotografia"
+              >
+                →
+              </button>
+
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Contact -->
+    <section class="contact-section">
+      <div class="container contact-content">
+
+        <div>
+          <p class="eyebrow">NOS ENCONTRE</p>
+
+          <h2>
+            Seu próximo visual começa aqui.
+          </h2>
+
+          <p>
+            Entre em contato ou venha conhecer nosso espaço.
+          </p>
+        </div>
+
+        <a
+          href="https://wa.me/5571991846150"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="button button-copper"
+        >
+          Falar no WhatsApp
+          <span aria-hidden="true">↗</span>
+        </a>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer id="contato" class="site-footer">
+    <div class="container footer-content">
+
+      <div class="footer-brand">
+        <img
+          src="imgs/logo-mauro.png"
+          alt="Mauro Cortes Barbearia"
+          class="footer-logo"
+          loading="lazy"
+        >
+
+        <p>
+          Cortes, barba e acabamento.
+        </p>
+      </div>
+
+      <div class="footer-information">
+
+        <div class="footer-column">
+          <h3>Horários</h3>
+
+          <p>Segunda a sábado</p>
+          <p>Horários a definir</p>
+        </div>
+
+        <div class="footer-column">
+          <h3>Contato</h3>
+
+          <a
+            href="https://wa.me/5571991846150"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            (71) 99184-6150
+          </a>
+
+          <a
+            href="https://www.instagram.com/maurocortesf/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            @maurocortesf
+          </a>
+        </div>
+
+        <div class="footer-column">
+          <h3>Endereço</h3>
+
+          <a
+            href="https://maps.app.goo.gl/zQnCDeunT6uKWLCv8"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            R. Jorn. Regina Célia Santana Dias, 10
+            Canabrava, Salvador - BA
+            41260-045
+          </a>
+        </div>
+
+      </div>
     </div>
 
-    <script src="js/script.js"></script>
+    <div class="container footer-bottom">
+      <p>
+        © 2026 Mauro Cortes.
+        Todos os direitos reservados.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Floating cart button -->
+  <button
+    id="cart-fab"
+    class="cart-fab"
+    type="button"
+    aria-label="Abrir seleção de serviços"
+  >
+    <span>Seu carrinho</span>
+
+    <span
+      id="cart-count"
+      class="cart-counter"
+    >
+      0
+    </span>
+
+    <span aria-hidden="true">↗</span>
+  </button>
+
+  <!-- Cart modal -->
+  <div
+    id="cart-overlay"
+    class="cart-overlay"
+    hidden
+  >
+
+    <section
+      id="cart-dialog"
+      class="cart-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cart-title"
+      tabindex="-1"
+    >
+
+      <div class="cart-header">
+        <div>
+          <p class="eyebrow">SEU ATENDIMENTO</p>
+          <h2 id="cart-title">Meu carrinho</h2>
+        </div>
+
+        <button
+          id="close-cart"
+          class="close-cart"
+          type="button"
+          aria-label="Fechar carrinho"
+        >
+          ×
+        </button>
+      </div>
+
+      <div class="cart-body">
+
+        <p class="cart-description">
+          Marque os serviços realizados durante seu atendimento.
+          Os valores abaixo são estimativas.
+        </p>
+
+        <div
+          id="cart-items"
+          class="cart-items"
+        ></div>
+
+      </div>
+
+      <div class="cart-footer">
+
+        <div class="cart-total">
+          <span>Total estimado</span>
+
+          <strong id="cart-total">
+            R$ 0,00
+          </strong>
+        </div>
+
+        <p class="cart-note">
+          Valores sujeitos à confirmação pelo barbeiro,
+          especialmente nos serviços “a partir de”.
+        </p>
+
+        <!-- Customer identification -->
+        <div class="customer-field">
+          <label for="customer-name">
+            Nome do cliente
+          </label>
+
+          <input
+            id="customer-name"
+            type="text"
+            placeholder="Digite seu nome"
+            maxlength="100"
+            autocomplete="name"
+            required
+          >
+        </div>
+
+        <!-- Order registration -->
+        <button
+          id="btn-generate-pix"
+          class="button button-primary button-full"
+          type="button"
+        >
+          Registrar atendimento
+        </button>
+
+        <!-- Result returned by FastAPI -->
+        <div
+          id="payment-result"
+          class="payment-result"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <p class="payment-notice">
+          O pagamento Pix poderá ser gerado após o registro
+          e a confirmação do valor final, quando necessário.
+          O recebimento será confirmado pelo barbeiro.
+        </p>
+
+      </div>
+
+    </section>
+  </div>
+
 </body>
 </html>

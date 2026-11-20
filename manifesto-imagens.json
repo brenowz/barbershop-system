@@ -1,0 +1,317 @@
+{
+  "services": [
+    {
+      "source": "corte-1.jpeg",
+      "output": "servicos-1.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "Categoria Cortes"
+    },
+    {
+      "source": "corte-barba.jpeg",
+      "output": "servicos-2.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "Categoria Barba e Acabamentos"
+    },
+    {
+      "source": "corte-coloracao.png",
+      "output": "servicos-3.webp",
+      "original_size": [
+        1086,
+        1448
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "Categoria Coloracao"
+    },
+    {
+      "source": "pig-mauro copy.jpeg",
+      "output": "servicos-4.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "Categoria Combos"
+    }
+  ],
+  "carousel": [
+    {
+      "source": "corte-2.jpeg",
+      "output": "carrossel-1.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-3.jpeg",
+      "output": "carrossel-2.webp",
+      "original_size": [
+        915,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        22,
+        0,
+        23,
+        0
+      ]
+    },
+    {
+      "source": "corte-5.jpeg",
+      "output": "carrossel-3.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-6.jpeg",
+      "output": "carrossel-4.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-7.jpeg",
+      "output": "carrossel-5.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-9.jpeg",
+      "output": "carrossel-6.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-10.jpeg",
+      "output": "carrossel-7.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-11.jpeg",
+      "output": "carrossel-8.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-12.jpeg",
+      "output": "carrossel-9.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-combos.png",
+      "output": "carrossel-10.webp",
+      "original_size": [
+        1086,
+        1448
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-mauro copy.jpeg",
+      "output": "carrossel-11.webp",
+      "original_size": [
+        3024,
+        4032
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "corte-simples.png",
+      "output": "carrossel-12.webp",
+      "original_size": [
+        1086,
+        1448
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "source": "pintado-mauro copy.jpeg",
+      "output": "carrossel-13.webp",
+      "original_size": [
+        960,
+        1280
+      ],
+      "final_size": [
+        960,
+        1280
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "notes": "Todas as imagens foram padronizadas para 960x1280 em WebP. Quando a proporcao original nao preenchia exatamente 3:4, a imagem foi adaptada para caber inteira em um canvas creme (#FAF8F5), sem corte agressivo."
+}
