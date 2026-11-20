@@ -1,62 +1,253 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Painel Admin - Barbearia Mauro Cortes</title>
-    <link rel="stylesheet" href="css/admin.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#FAF8F5">
+
+  <title>Administração | Mauro Cortes</title>
+
+  <link rel="icon" href="imgs/favicon-light.png"
+        media="(prefers-color-scheme: light)">
+  <link rel="icon" href="imgs/favicon-dark.png"
+        media="(prefers-color-scheme: dark)">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  >
+
+  <link rel="stylesheet" href="css/admin.css">
+  <script src="js/admin.js" defer></script>
 </head>
-<body class="admin-body">
 
-    <!-- TELA DE LOGIN -->
-    <div id="login-screen" class="login-container">
-        <h2>Painel Barbeiro</h2>
-        <div class="form-group">
-            <label for="admin-user">Utilizador</label>
-            <input type="text" id="admin-user" placeholder="Ex: mauro">
-        </div>
-        <div class="form-group">
-            <label for="admin-pass">Palavra-passe</label>
-            <input type="password" id="admin-pass" placeholder="••••••••">
-        </div>
-        <button id="btn-login" class="btn-admin">Entrar</button>
-        <p id="login-error" class="login-error">Utilizador ou palavra-passe incorretos!</p>
+<body>
+  <header class="admin-topbar">
+    <div class="container topbar-content">
+      <a href="index.html" class="brand">
+        <img src="imgs/logo-mauro.png"
+             alt="Mauro Cortes Barbearia">
+      </a>
+
+      <a href="index.html" class="back-link">
+        ← Voltar ao site
+      </a>
     </div>
+  </header>
 
-    <!-- DASHBOARD DE CONSULTA DE PAGAMENTOS -->
-    <div id="dashboard-screen" class="dashboard-container">
-        <header class="admin-header">
-            <h1>Mauro Cortes — Consulta de Pagamentos PIX</h1>
-            <button id="btn-logout" class="btn-logout">Sair</button>
-        </header>
+  <main>
+    <!-- Login -->
+    <section id="login-screen" class="login-screen">
+      <div class="login-card">
+        <p class="eyebrow">ÁREA RESTRITA</p>
+        <h1>Painel do barbeiro</h1>
+        <p class="muted">
+          Acesse para gerenciar atendimentos e pagamentos.
+        </p>
 
-        <!-- CARDS DE MÉTRICAS -->
+        <form id="login-form">
+          <label for="admin-user">Usuário</label>
+          <input
+            id="admin-user"
+            type="text"
+            autocomplete="username"
+            maxlength="80"
+            required
+          >
+
+          <label for="admin-pass">Senha</label>
+          <input
+            id="admin-pass"
+            type="password"
+            autocomplete="current-password"
+            required
+          >
+
+          <button id="login-button" class="button primary"
+                  type="submit">
+            Entrar
+          </button>
+
+          <p id="login-error" class="error-message"
+             role="alert" hidden></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Dashboard -->
+    <section id="dashboard-screen" class="container dashboard"
+             hidden>
+
+      <div class="dashboard-header">
+        <div>
+          <p class="eyebrow">ADMINISTRAÇÃO</p>
+          <h1>Painel administrativo</h1>
+          <p class="muted">
+            Controle seus atendimentos e pagamentos Pix.
+          </p>
+        </div>
+
+        <button id="logout-button"
+                class="button outline" type="button">
+          Sair
+        </button>
+      </div>
+
+      <!-- Navigation -->
+      <div class="dashboard-tabs" role="group"
+           aria-label="Seções administrativas">
+        <button id="orders-tab"
+                class="tab active"
+                type="button"
+                aria-pressed="true">
+          Atendimentos
+        </button>
+
+        <button id="pix-tab"
+                class="tab"
+                type="button"
+                aria-pressed="false">
+          Gerar Pix
+        </button>
+      </div>
+
+      <!-- Orders -->
+      <section id="orders-section" class="dashboard-section">
         <div class="stats-grid">
-            <div class="stat-card">
-                <h4>Total Registrado</h4>
-                <p id="stat-total-count">0</p>
-            </div>
-            <div class="stat-card">
-                <h4>Valor Total em PIX</h4>
-                <p id="stat-total-val">R$ 0,00</p>
-            </div>
-            <div class="stat-card">
-                <h4>Pendentes de Confirmação</h4>
-                <p id="stat-pending-count">0</p>
-            </div>
+          <article class="stat-card">
+            <span>Atendimentos</span>
+            <strong id="total-orders">0</strong>
+          </article>
+
+          <article class="stat-card">
+            <span>Total recebido</span>
+            <strong id="total-received">R$ 0,00</strong>
+          </article>
+
+          <article class="stat-card">
+            <span>Pendentes</span>
+            <strong id="pending-orders">0</strong>
+          </article>
         </div>
 
-        <!-- HISTÓRICO DE PIX -->
-        <div class="orders-header">
-            <h3>Registros de PIX Gerados</h3>
-            <button id="btn-refresh" class="btn-refresh">🔄 Atualizar Pagamentos</button>
+        <div class="section-heading">
+          <div>
+            <h2>Histórico de atendimentos</h2>
+            <p class="muted">
+              Confira os recebimentos no Inter antes
+              de confirmar um pedido.
+            </p>
+          </div>
+
+          <button id="refresh-button"
+                  class="button outline" type="button">
+            Atualizar
+          </button>
         </div>
 
-        <div id="orders-container" class="orders-grid">
-            <!-- Pagamentos serão inseridos aqui dinamicamente pelo JS -->
+        <div id="orders-list" class="orders-list">
+          <p class="muted">Carregando atendimentos...</p>
         </div>
-    </div>
+      </section>
 
-    <script src="js/admin.js"></script>
+      <!-- Pix generator -->
+      <section id="pix-section" class="dashboard-section" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>Gerar Pix avulso</h2>
+            <p class="muted">
+              Gere uma cobrança com o valor desejado
+              diretamente para a conta cadastrada.
+            </p>
+          </div>
+        </div>
+
+        <div class="pix-layout">
+          <form id="pix-form" class="panel-card">
+            <h3>Nova cobrança</h3>
+
+            <label for="pix-customer">Identificação do cliente</label>
+            <input
+              id="pix-customer"
+              type="text"
+              placeholder="Ex.: João Silva"
+              maxlength="100"
+            >
+
+            <label for="pix-amount">Valor do Pix (R$)</label>
+            <input
+              id="pix-amount"
+              type="text"
+              inputmode="decimal"
+              placeholder="Ex.: 35,00"
+              required
+            >
+
+            <button id="generate-pix-button"
+                    class="button primary"
+                    type="submit">
+              Gerar QR Code
+            </button>
+
+            <p class="muted small">
+              O pagamento é recebido na chave Pix
+              configurada no servidor. A confirmação
+              do recebimento é manual.
+            </p>
+          </form>
+
+          <div class="panel-card pix-result">
+            <h3>QR Code gerado</h3>
+
+            <div id="pix-placeholder" class="pix-placeholder">
+              <span class="placeholder-icon" aria-hidden="true">▦</span>
+              <p>
+                Preencha o valor e gere uma cobrança
+                para visualizar o QR Code aqui.
+              </p>
+            </div>
+
+            <div id="pix-output" hidden>
+              <p id="pix-order-label" class="muted"></p>
+
+              <img id="pix-qr-image"
+                   alt="QR Code Pix para pagamento">
+
+              <label for="pix-code">Pix Copia e Cola</label>
+              <textarea id="pix-code"
+                        rows="4" readonly></textarea>
+
+              <button id="copy-pix-button"
+                      class="button outline"
+                      type="button">
+                Copiar código Pix
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Shared Pix display for existing orders -->
+      <section id="order-pix-section" class="panel-card"
+               hidden>
+        <div class="section-heading">
+          <h2>Pix do atendimento</h2>
+          <button id="close-order-pix"
+                  class="button outline" type="button">
+            Fechar
+          </button>
+        </div>
+
+        <div id="order-pix-content"></div>
+      </section>
+
+      <p id="admin-message" class="status-message"
+         role="status" aria-live="polite"></p>
+    </section>
+  </main>
 </body>
 </html>
