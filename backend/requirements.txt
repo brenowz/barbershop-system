@@ -1,3 +1,5 @@
 fastapi
-uvicorn
+uvicorn[standard]
 pydantic
+argon2-cffi
+python-dotenv

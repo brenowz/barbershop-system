@@ -20,7 +20,6 @@
     href="imgs/favicon-light.png"
     media="(prefers-color-scheme: light)"
   >
-
   <link
     rel="icon"
     type="image/png"
@@ -28,44 +27,36 @@
     media="(prefers-color-scheme: dark)"
   >
 
-  <!-- Fonts -->
+  <!-- Fontes -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
   <link
     href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
     rel="stylesheet"
   >
 
-  <!-- Main image -->
-  <link
-    rel="preload"
-    href="imgs/hero-mauro.webp"
-    as="image"
-  >
+  <link rel="preload" href="imgs/hero-mauro.webp" as="image">
 
-  <!-- Styles -->
-  <link rel="stylesheet" href="css/style.css">
+  <!-- CSS com versão para evitar cache antigo -->
+  <link rel="stylesheet" href="css/style.css?v=3">
 
-  <!-- Scripts -->
-  <script src="js/script.js" defer></script>
-  <script src="js/payments.js" defer></script>
+  <!-- JavaScript -->
+  <script src="js/script.js?v=3" defer></script>
+  <script src="js/payments.js?v=3" defer></script>
 </head>
 
 <body>
+
   <a class="skip-link" href="#main">
     Pular para o conteúdo
   </a>
 
-  <!-- Header -->
+  <!-- CABEÇALHO -->
   <header class="site-header">
     <div class="container header-content">
 
-      <a
-        href="#inicio"
-        class="brand"
-        aria-label="Mauro Cortes, início"
-      >
+      <a href="#inicio" class="brand"
+         aria-label="Mauro Cortes, início">
         <img
           src="imgs/logo-mauro.png"
           alt="Mauro Cortes Barbearia"
@@ -73,10 +64,7 @@
         >
       </a>
 
-      <nav
-        class="desktop-nav"
-        aria-label="Navegação principal"
-      >
+      <nav class="desktop-nav" aria-label="Navegação principal">
         <a href="#inicio">Início</a>
         <a href="#servicos">Serviços</a>
         <a href="#portfolio">Portfólio</a>
@@ -90,17 +78,8 @@
         aria-label="Abrir carrinho"
       >
         <span class="cart-label">Meu carrinho</span>
-
-        <span class="cart-icon" aria-hidden="true">
-          ＋
-        </span>
-
-        <span
-          id="header-cart-count"
-          class="cart-counter"
-        >
-          0
-        </span>
+        <span class="cart-icon" aria-hidden="true">＋</span>
+        <span id="header-cart-count" class="cart-counter">0</span>
       </button>
 
     </div>
@@ -108,14 +87,15 @@
 
   <main id="main">
 
-    <!-- Hero -->
+    <!-- HERO -->
     <section id="inicio" class="hero">
       <div class="container hero-content">
 
         <div class="hero-text-content">
+
           <p class="eyebrow">
             <span class="eyebrow-line"></span>
-            TRADIÇÃO & ESTILO
+            TRADIÇÃO &amp; ESTILO
           </p>
 
           <h1>
@@ -130,22 +110,17 @@
           </p>
 
           <div class="hero-actions">
-            <a
-              href="#servicos"
-              class="button button-primary"
-            >
+            <a href="#servicos" class="button button-primary">
               Conhecer serviços
               <span aria-hidden="true">↗</span>
             </a>
 
-            <a
-              href="#portfolio"
-              class="text-link"
-            >
+            <a href="#portfolio" class="text-link">
               Ver nosso trabalho
               <span aria-hidden="true">→</span>
             </a>
           </div>
+
         </div>
 
         <div class="hero-image-wrapper">
@@ -166,7 +141,7 @@
       </div>
     </section>
 
-    <!-- Services -->
+    <!-- CATÁLOGO DE SERVIÇOS -->
     <section
       id="servicos"
       class="services-section section-padding"
@@ -175,9 +150,7 @@
 
         <div class="section-heading">
           <p class="eyebrow">O QUE FAZEMOS</p>
-
           <h2>Nossos serviços</h2>
-
           <p>
             Conheça nossos serviços e consulte os valores
             antes do seu atendimento.
@@ -204,7 +177,7 @@
             data-category="barba"
             aria-pressed="false"
           >
-            Barba & Acabamentos
+            Barba &amp; Acabamentos
           </button>
 
           <button
@@ -228,6 +201,7 @@
 
         <div class="services-layout">
 
+          <!-- Serviços preenchidos pelo script.js -->
           <div
             id="service-list"
             class="service-list"
@@ -269,7 +243,7 @@
       </div>
     </section>
 
-    <!-- Portfolio -->
+    <!-- PORTFÓLIO -->
     <section
       id="portfolio"
       class="portfolio-section section-padding"
@@ -280,9 +254,7 @@
 
           <div class="section-heading">
             <p class="eyebrow">PORTFÓLIO</p>
-
             <h2>Nosso trabalho</h2>
-
             <p>
               Cada corte tem sua personalidade.
               Confira alguns trabalhos realizados.
@@ -303,6 +275,7 @@
 
         <div class="carousel-wrapper">
 
+          <!-- Carrossel preenchido pelo script.js -->
           <div
             id="portfolio-carousel"
             class="carousel-track"
@@ -310,20 +283,17 @@
             aria-roledescription="carrossel"
             aria-label="Fotografias do portfólio Mauro Cortes"
             tabindex="0"
-          >
-            <!-- Images inserted by script.js -->
-          </div>
+          ></div>
 
           <div class="carousel-controls">
 
             <div class="carousel-pagination">
               <span id="carousel-current">01</span>
               <span class="pagination-separator">/</span>
-              <span id="carousel-total">13</span>
+              <span id="carousel-total">11</span>
             </div>
 
             <div class="carousel-buttons">
-
               <button
                 id="carousel-prev"
                 class="carousel-arrow"
@@ -341,16 +311,15 @@
               >
                 →
               </button>
-
             </div>
-          </div>
 
+          </div>
         </div>
 
       </div>
     </section>
 
-    <!-- Contact -->
+    <!-- CONTATO -->
     <section class="contact-section">
       <div class="container contact-content">
 
@@ -381,7 +350,7 @@
 
   </main>
 
-  <!-- Footer -->
+  <!-- RODAPÉ -->
   <footer id="contato" class="site-footer">
     <div class="container footer-content">
 
@@ -393,16 +362,13 @@
           loading="lazy"
         >
 
-        <p>
-          Cortes, barba e acabamento.
-        </p>
+        <p>Cortes, barba e acabamento.</p>
       </div>
 
       <div class="footer-information">
 
         <div class="footer-column">
           <h3>Horários</h3>
-
           <p>Segunda a sábado</p>
           <p>Horários a definir</p>
         </div>
@@ -446,13 +412,12 @@
 
     <div class="container footer-bottom">
       <p>
-        © 2026 Mauro Cortes.
-        Todos os direitos reservados.
+        © 2026 Mauro Cortes. Todos os direitos reservados.
       </p>
     </div>
   </footer>
 
-  <!-- Floating cart button -->
+  <!-- BOTÃO FLUTUANTE -->
   <button
     id="cart-fab"
     class="cart-fab"
@@ -460,23 +425,12 @@
     aria-label="Abrir seleção de serviços"
   >
     <span>Seu carrinho</span>
-
-    <span
-      id="cart-count"
-      class="cart-counter"
-    >
-      0
-    </span>
-
+    <span id="cart-count" class="cart-counter">0</span>
     <span aria-hidden="true">↗</span>
   </button>
 
-  <!-- Cart modal -->
-  <div
-    id="cart-overlay"
-    class="cart-overlay"
-    hidden
-  >
+  <!-- CARRINHO -->
+  <div id="cart-overlay" class="cart-overlay" hidden>
 
     <section
       id="cart-dialog"
@@ -510,10 +464,8 @@
           Os valores abaixo são estimativas.
         </p>
 
-        <div
-          id="cart-items"
-          class="cart-items"
-        ></div>
+        <!-- Serviços preenchidos pelo script.js -->
+        <div id="cart-items" class="cart-items"></div>
 
       </div>
 
@@ -521,10 +473,7 @@
 
         <div class="cart-total">
           <span>Total estimado</span>
-
-          <strong id="cart-total">
-            R$ 0,00
-          </strong>
+          <strong id="cart-total">R$ 0,00</strong>
         </div>
 
         <p class="cart-note">
@@ -532,7 +481,6 @@
           especialmente nos serviços “a partir de”.
         </p>
 
-        <!-- Customer identification -->
         <div class="customer-field">
           <label for="customer-name">
             Nome do cliente
@@ -548,7 +496,6 @@
           >
         </div>
 
-        <!-- Order registration -->
         <button
           id="btn-generate-pix"
           class="button button-primary button-full"
@@ -557,7 +504,7 @@
           Registrar atendimento
         </button>
 
-        <!-- Result returned by FastAPI -->
+        <!-- Resposta do FastAPI -->
         <div
           id="payment-result"
           class="payment-result"
