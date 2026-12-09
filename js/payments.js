@@ -1,9 +1,14 @@
 
 "use strict";
 
-const PAYMENT_STORAGE_KEY = "mauro-cortes-selected-services";
+const PAYMENT_STORAGE_KEY =
+  "mauro-cortes-selected-services";
 
-// Envia os dados do atendimento para o Python.
+
+// ==================================================
+// ENVIO DO PEDIDO
+// ==================================================
+
 async function registerOrder(customerName, serviceIds) {
   const response = await fetch("/api/orders", {
     method: "POST",
@@ -16,20 +21,39 @@ async function registerOrder(customerName, serviceIds) {
     })
   });
 
-  const data = await response.json();
+  const responseText = await response.text();
+
+  let data;
+
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    throw new Error(
+      "Não foi possível interpretar a resposta da API. " +
+      "Verifique se o site está sendo executado pelo FastAPI."
+    );
+  }
 
   if (!response.ok) {
-    throw new Error(
-      typeof data.detail === "string"
-        ? data.detail
-        : "Não foi possível registrar o atendimento."
-    );
+    let message = "Não foi possível registrar o atendimento.";
+
+    if (typeof data.detail === "string") {
+      message = data.detail;
+    } else if (response.status === 422) {
+      message = "Confira o nome e os serviços selecionados.";
+    }
+
+    throw new Error(message);
   }
 
   return data;
 }
 
-// Recupera os serviços selecionados pelo cliente.
+
+// ==================================================
+// SERVIÇOS SELECIONADOS
+// ==================================================
+
 function getSelectedServices() {
   try {
     const saved = JSON.parse(
@@ -42,9 +66,17 @@ function getSelectedServices() {
   }
 }
 
-// Mostra o resultado retornado pelo backend.
+
+// ==================================================
+// RESULTADO DO ATENDIMENTO
+// ==================================================
+
 function showPaymentResult(order) {
-  const container = document.querySelector("#payment-result");
+  const container = document.querySelector(
+    "#payment-result"
+  );
+
+  if (!container) return;
 
   container.replaceChildren();
   container.hidden = false;
@@ -58,31 +90,36 @@ function showPaymentResult(order) {
 
   if (order.status === "NEEDS_REVIEW") {
     message.textContent =
-      "Atendimento registrado! O barbeiro precisa confirmar " +
-      "o valor final antes da geração do Pix.";
+      "Atendimento registrado. O barbeiro precisa " +
+      "confirmar o valor final antes do pagamento.";
     return;
   }
 
   if (!order.pix_copy_paste || !order.pix_qr_data_url) {
     message.textContent =
-      "Atendimento registrado! O Pix ainda não está " +
-      "configurado. Consulte o barbeiro.";
+      "Atendimento registrado com sucesso! " +
+      "O pagamento Pix ainda não está disponível " +
+      "nesta versão do sistema.";
     return;
   }
 
   message.textContent =
-    "Confira o destinatário e o valor antes de pagar.";
+    "Confira o destinatário e o valor antes de pagar. " +
+    "O pagamento só será confirmado pelo barbeiro.";
 
   const qrCode = document.createElement("img");
   qrCode.src = order.pix_qr_data_url;
   qrCode.alt = "QR Code Pix do atendimento";
-  qrCode.style.width = "220px";
+  qrCode.width = 220;
 
   const pixCode = document.createElement("textarea");
   pixCode.value = order.pix_copy_paste;
   pixCode.readOnly = true;
   pixCode.rows = 4;
-  pixCode.setAttribute("aria-label", "Pix Copia e Cola");
+  pixCode.setAttribute(
+    "aria-label",
+    "Código Pix Copia e Cola"
+  );
 
   const copyButton = document.createElement("button");
   copyButton.type = "button";
@@ -91,28 +128,45 @@ function showPaymentResult(order) {
   copyButton.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(pixCode.value);
-      copyButton.textContent = "Copiado!";
+      copyButton.textContent = "Código copiado!";
     } catch {
       pixCode.focus();
       pixCode.select();
-      copyButton.textContent = "Selecione e copie o código";
+      copyButton.textContent =
+        "Selecione e copie o código";
     }
   });
 
   container.append(qrCode, pixCode, copyButton);
 }
 
-// Controla o botão de registrar atendimento.
+
+// ==================================================
+// REGISTRO DO ATENDIMENTO
+// ==================================================
+
 async function handlePayment() {
-  const nameInput = document.querySelector("#customer-name");
-  const button = document.querySelector("#btn-generate-pix");
-  const container = document.querySelector("#payment-result");
+  const nameInput = document.querySelector(
+    "#customer-name"
+  );
+
+  const button = document.querySelector(
+    "#btn-generate-pix"
+  );
+
+  const result = document.querySelector(
+    "#payment-result"
+  );
+
+  if (!nameInput || !button || !result) {
+    return;
+  }
 
   const customerName = nameInput.value.trim();
   const serviceIds = getSelectedServices();
 
   if (customerName.length < 2) {
-    alert("Informe seu nome.");
+    alert("Informe o nome do cliente.");
     nameInput.focus();
     return;
   }
@@ -124,8 +178,7 @@ async function handlePayment() {
 
   button.disabled = true;
   button.textContent = "Registrando...";
-
-  container.hidden = true;
+  result.hidden = true;
 
   try {
     const order = await registerOrder(
@@ -142,10 +195,20 @@ async function handlePayment() {
   }
 }
 
+
+// ==================================================
+// INICIALIZAÇÃO
+// ==================================================
+
 document.addEventListener("DOMContentLoaded", () => {
-  const button = document.querySelector("#btn-generate-pix");
+  const button = document.querySelector(
+    "#btn-generate-pix"
+  );
 
   if (button) {
-    button.addEventListener("click", handlePayment);
+    button.addEventListener(
+      "click",
+      handlePayment
+    );
   }
 });

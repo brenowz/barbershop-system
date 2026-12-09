@@ -11,3 +11,18 @@ __pycache__/
 .venv/
 venv/
 .env
+
+# Banco de dados
+*.db
+*.db-*
+
+# Configurações privadas
+.env
+.env.*
+!.env.example
+
+# Ambiente Python
+venv/
+.venv/
+__pycache__/
+*.pyc
