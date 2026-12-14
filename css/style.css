@@ -1,4 +1,3 @@
-
 /* ==========================================
    MAURO CORTES — IDENTIDADE VISUAL
    ========================================== */
@@ -45,7 +44,6 @@ body {
   line-height: 1.6;
 }
 
-body.modal-open,
 body.cart-open {
   overflow: hidden;
 }
@@ -857,22 +855,14 @@ h2 {
   border-top: 1px solid var(--border);
 }
 
-.cart-category legend,
-.cart-category-title {
+.cart-category legend {
   padding-right: 10px;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
-.cart-category-title {
-  margin: 0 0 8px;
-}
-
-/* Compatibilidade entre os formatos do JS */
-
-.cart-option,
-.cart-item {
+.cart-option {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: center;
@@ -881,8 +871,7 @@ h2 {
   cursor: pointer;
 }
 
-.cart-option input,
-.cart-item input {
+.cart-option input {
   width: 19px;
   height: 19px;
   margin: 0;
@@ -890,15 +879,13 @@ h2 {
   cursor: pointer;
 }
 
-.cart-option-name,
-.cart-item-name {
+.cart-option-name {
   min-width: 0;
   font-size: 14px;
   line-height: 1.35;
 }
 
-.cart-option-price,
-.cart-item-price {
+.cart-option-price {
   color: var(--accent);
   font-size: 12px;
   font-weight: 600;
@@ -1001,6 +988,48 @@ h2 {
   overflow-wrap: anywhere;
 }
 
+.cart-modal:has(.has-payment) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cart-modal:has(.has-payment) .cart-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background);
+}
+
+.cart-modal:has(.has-payment) .cart-body,
+.cart-modal .cart-footer.has-payment {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.has-payment .cart-total,
+.has-payment .cart-note,
+.has-payment .customer-field,
+.has-payment .payment-notice {
+  display: none;
+}
+
+.has-payment .payment-result {
+  scroll-margin-top: 110px;
+  text-align: center;
+  margin: 0 0 14px;
+}
+
+.payment-result strong {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+.payment-result button + p {
+  margin-top: 12px;
+}
+
 .payment-result h3 {
   margin-bottom: 8px;
   font-family: var(--font-title);
@@ -1015,7 +1044,7 @@ h2 {
 
 .payment-result img {
   display: block;
-  width: min(220px, 100%);
+  width: min(280px, 100%);
   height: auto;
   margin: 14px auto;
 }
@@ -1062,13 +1091,11 @@ h2 {
     padding-inline: 8px;
   }
 
-  .cart-option,
-  .cart-item {
+  .cart-option {
     grid-template-columns: 20px minmax(0, 1fr);
   }
 
-  .cart-option-price,
-  .cart-item-price {
+  .cart-option-price {
     grid-column: 2;
     text-align: left;
   }

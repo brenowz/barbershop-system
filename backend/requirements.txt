@@ -3,3 +3,5 @@ uvicorn[standard]
 pydantic
 argon2-cffi
 python-dotenv
+qrcode==8.2
+Pillow==13.0.0

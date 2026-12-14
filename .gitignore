@@ -5,13 +5,6 @@ Thumbs.db
 # VS Code
 .vscode/
 
-# Futuro Python
-__pycache__/
-*.pyc
-.venv/
-venv/
-.env
-
 # Banco de dados
 *.db
 *.db-*

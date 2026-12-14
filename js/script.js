@@ -1,96 +1,61 @@
-
 "use strict";
 
 // ==================================================
 // 1. CATÁLOGO DE SERVIÇOS
 // ==================================================
 
-const SERVICES = [
-  {
-    id: "corte-maquina",
-    name: "Corte Máquina",
-    price: 25,
-    variable: false,
-    category: "cortes"
-  },
-  {
-    id: "corte-tesoura",
-    name: "Corte Tesoura",
-    price: 35,
-    variable: false,
-    category: "cortes"
-  },
-  {
-    id: "corte-tesoura-maquina",
-    name: "Corte Tesoura + Máquina",
-    price: 30,
-    variable: true,
-    category: "cortes"
-  },
-  {
-    id: "barba",
-    name: "Barba",
-    price: 12,
-    variable: true,
-    category: "barba"
-  },
-  {
-    id: "cavanhaque",
-    name: "Cavanhaque",
-    price: 8,
-    variable: false,
-    category: "barba"
-  },
-  {
-    id: "sobrancelha",
-    name: "Sobrancelha",
-    price: 8,
-    variable: false,
-    category: "barba"
-  },
-  {
-    id: "pezinho",
-    name: "Pezinho",
-    price: 7,
-    variable: false,
-    category: "barba"
-  },
-  {
-    id: "pigmentacao",
-    name: "Pigmentação",
-    price: 15,
-    variable: false,
-    category: "coloracao"
-  },
-  {
-    id: "luzes",
-    name: "Luzes",
-    price: 80,
-    variable: true,
-    category: "coloracao"
-  },
-  {
-    id: "nevou",
-    name: "Nevou",
-    price: 90,
-    variable: true,
-    category: "coloracao"
-  },
-  {
-    id: "corte-sobrancelha",
-    name: "Corte Tesoura + Sobrancelha",
-    price: 35,
-    variable: false,
-    category: "combos"
-  },
-  {
-    id: "corte-pigmentacao",
-    name: "Corte + Pigmentação",
-    price: 37,
-    variable: true,
-    category: "combos"
+const CATEGORY_IDS = {
+  cortes: ["corte-maquina", "corte-tesoura", "corte-tesoura-maquina"],
+  barba: ["barba", "cavanhaque", "sobrancelha", "pezinho"],
+  coloracao: ["pigmentacao", "luzes", "nevou"],
+  combos: ["corte-sobrancelha", "corte-pigmentacao"]
+};
+
+let services = [];
+let catalogNotice = "Carregando preços…";
+let submitting = false;
+
+async function loadCatalog() {
+  services = [];
+  catalogNotice = "Carregando preços…";
+  refreshCatalogView();
+  try {
+    const response = await fetch("/api/catalog", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error();
+    const catalog = await response.json();
+    const byId = new Map(catalog.map(item => [item.id, item]));
+    const items = Object.entries(CATEGORY_IDS).flatMap(([category, ids]) =>
+      ids.map(id => {
+        const item = byId.get(id);
+        if (!item || item.variable !== false || !item.name ||
+            !Number.isSafeInteger(item.price_cents) || item.price_cents <= 0) {
+          throw new Error();
+        }
+        return {...item, category};
+      })
+    );
+    if (items.length !== catalog.length) throw new Error();
+    services = items;
+    if (!submitting) selectedServices = loadCart();
+    catalogNotice = "";
+  } catch {
+    catalogNotice = "Preços indisponíveis. Atualize a página para tentar novamente.";
   }
-];
+  refreshCatalogView();
+  return services.length > 0;
+}
+
+function refreshCatalogView() {
+  const active = document.querySelector(".category-button.active");
+  renderServices(active?.dataset.category);
+  renderCart();
+  document.querySelector("#cart-notice").textContent =
+    catalogNotice || "Confira os serviços e o total antes de registrar.";
+  document.querySelector("#btn-generate-pix").disabled = submitting || !services.length;
+}
 
 const CATEGORY_LABELS = {
   cortes: "Cortes",
@@ -106,9 +71,9 @@ const CATEGORY_IMAGES = {
   combos: "imgs/servicos/servicos-4.webp"
 };
 
-// Fotografias 01 e 04 não aparecem no portfólio.
+// Arquivos 01, 04 e 13 não aparecem no portfólio.
 const PORTFOLIO_NUMBERS = [
-  2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13
+  2, 3, 5, 6, 7, 8, 9, 10, 11, 12
 ];
 
 const CART_STORAGE_KEY =
@@ -125,21 +90,12 @@ const moneyFormatter = new Intl.NumberFormat("pt-BR", {
 // ==================================================
 
 function formatMoney(value) {
-  return moneyFormatter.format(value);
+  return moneyFormatter.format(value / 100);
 }
 
 function getServiceById(serviceId) {
-  return SERVICES.find(service => service.id === serviceId);
+  return services.find(service => service.id === serviceId);
 }
-
-function getServicePrice(service) {
-  const price = formatMoney(service.price);
-
-  return service.variable
-    ? `A partir de ${price}`
-    : price;
-}
-
 
 // ==================================================
 // 3. ARMAZENAMENTO DO CARRINHO
@@ -170,7 +126,7 @@ function loadCart() {
   }
 }
 
-let selectedServices = loadCart();
+let selectedServices = [];
 
 function saveCart() {
   try {
@@ -198,21 +154,19 @@ function saveCart() {
 
 function renderServices(category = "cortes") {
   const container = document.querySelector("#service-list");
-  const categoryImage = document.querySelector(
-    "#category-image"
-  );
+  const categoryImage = document.querySelector("#category-image");
 
   if (!container) {
     return;
   }
 
-  const services = SERVICES.filter(
+  const groupServices = services.filter(
     service => service.category === category
   );
 
-  container.replaceChildren();
+  container.textContent = catalogNotice;
 
-  services.forEach(service => {
+  groupServices.forEach(service => {
     const item = document.createElement("div");
     item.className = "service-item";
 
@@ -226,17 +180,7 @@ function renderServices(category = "cortes") {
     const price = document.createElement("p");
     price.className = "service-price";
 
-    if (service.variable) {
-      const from = document.createElement("small");
-      from.textContent = "A partir de";
-
-      const value = document.createElement("span");
-      value.textContent = formatMoney(service.price);
-
-      price.append(from, value);
-    } else {
-      price.textContent = formatMoney(service.price);
-    }
+    price.textContent = formatMoney(service.price_cents);
 
     information.appendChild(name);
     item.append(information, price);
@@ -275,8 +219,6 @@ function initializeCategories() {
       }
     });
   });
-
-  renderServices("cortes");
 }
 
 
@@ -288,7 +230,7 @@ function calculateCartTotal() {
   return selectedServices.reduce((total, serviceId) => {
     const service = getServiceById(serviceId);
 
-    return total + (service ? service.price : 0);
+    return total + (service ? service.price_cents : 0);
   }, 0);
 }
 
@@ -316,9 +258,7 @@ function updateCartTotal() {
     return;
   }
 
-  totalElement.textContent = formatMoney(
-    calculateCartTotal()
-  );
+  totalElement.textContent = services.length ? formatMoney(calculateCartTotal()) : "—";
 }
 
 function updateCartSummary() {
@@ -341,6 +281,7 @@ function toggleService(serviceId, isSelected) {
     );
   }
 
+  clearPaymentResult();
   saveCart();
   updateCartSummary();
 }
@@ -359,6 +300,11 @@ function renderCart() {
 
   container.replaceChildren();
 
+  if (!services.length) {
+    updateCartSummary();
+    return;
+  }
+
   Object.entries(CATEGORY_LABELS).forEach(
     ([categoryId, categoryName]) => {
 
@@ -370,16 +316,17 @@ function renderCart() {
 
       group.appendChild(legend);
 
-      const services = SERVICES.filter(
+      const groupServices = services.filter(
         service => service.category === categoryId
       );
 
-      services.forEach(service => {
+      groupServices.forEach(service => {
         const label = document.createElement("label");
         label.className = "cart-option";
 
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
+        checkbox.disabled = submitting;
         checkbox.value = service.id;
         checkbox.checked = selectedServices.includes(
           service.id
@@ -391,7 +338,7 @@ function renderCart() {
 
         const price = document.createElement("span");
         price.className = "cart-option-price";
-        price.textContent = getServicePrice(service);
+        price.textContent = formatMoney(service.price_cents);
 
         checkbox.addEventListener("change", () => {
           toggleService(service.id, checkbox.checked);
@@ -520,25 +467,10 @@ function handleCartKeyboard(event) {
 }
 
 function initializeCart() {
-  const openSelectors = [
-    "#header-cart",
-    "#cart-fab",
-    "#services-cart-button"
-  ];
-
-  openSelectors.forEach(selector => {
-    const button = document.querySelector(selector);
-
-    if (button) {
-      button.addEventListener("click", openCart);
-    }
-  });
-
-  const closeButton = document.querySelector("#close-cart");
-
-  if (closeButton) {
-    closeButton.addEventListener("click", closeCart);
+  for (const selector of ["#header-cart", "#cart-fab", "#services-cart-button"]) {
+    document.querySelector(selector)?.addEventListener("click", openCart);
   }
+  document.querySelector("#close-cart")?.addEventListener("click", closeCart);
 
   const overlay = document.querySelector("#cart-overlay");
 
@@ -550,12 +482,7 @@ function initializeCart() {
     });
   }
 
-  document.addEventListener(
-    "keydown",
-    handleCartKeyboard
-  );
-
-  renderCart();
+  document.addEventListener("keydown", handleCartKeyboard);
 }
 
 
@@ -564,9 +491,7 @@ function initializeCart() {
 // ==================================================
 
 function renderPortfolio() {
-  const track = document.querySelector(
-    "#portfolio-carousel"
-  );
+  const track = document.querySelector("#portfolio-carousel");
 
   if (!track) {
     return;
@@ -622,25 +547,17 @@ function renderPortfolio() {
 // ==================================================
 
 function initializeCarousel() {
-  const track = document.querySelector(
-    "#portfolio-carousel"
-  );
+  const track = document.querySelector("#portfolio-carousel");
 
   if (!track) {
     return;
   }
 
-  const previousButton = document.querySelector(
-    "#carousel-prev"
-  );
+  const previousButton = document.querySelector("#carousel-prev");
 
-  const nextButton = document.querySelector(
-    "#carousel-next"
-  );
+  const nextButton = document.querySelector("#carousel-next");
 
-  const currentElement = document.querySelector(
-    "#carousel-current"
-  );
+  const currentElement = document.querySelector("#carousel-current");
 
   const slides = [
     ...track.querySelectorAll(".carousel-slide")
@@ -781,6 +698,10 @@ function initializeCarousel() {
 document.addEventListener("DOMContentLoaded", () => {
   initializeCategories();
   initializeCart();
+  // loadCatalog já renderiza catálogo e carrinho antes e depois da requisição.
+  loadCatalog().then(loaded => {
+    if (loaded) restoreCheckout();
+  });
   renderPortfolio();
   initializeCarousel();
 });
