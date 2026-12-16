@@ -1,4 +1,4 @@
-﻿"""Integração opcional com Edge headless e FastAPI em localhost."""
+"""Integração opcional com Edge headless e FastAPI em localhost."""
 import os
 import shutil
 import socket
@@ -191,7 +191,7 @@ window.addEventListener('load', async () => {
     await wait('prévia avulsa', () => !generate.disabled && el('pix-final').textContent.includes('29,90'));
     loseManual = true;
     generate.click();
-    await wait('falha após emissão', () => el('pix-feedback').textContent.includes('conexão') && !generate.disabled);
+    await wait('falha após emissão', () => el('pix-feedback').textContent.includes('pode ter sido registrada') && el('pix-feedback').textContent.includes('pendentes') && !generate.disabled);
     generate.click();
     await wait('avulso', () => visible('pix-qr-image') && el('pix-qr-image').naturalWidth > 0 &&
       !el('pix-form').inert && el('pending-orders').textContent === '200');
@@ -242,11 +242,12 @@ def run():
         html = html[:html.index('<link rel="preconnect"')] + html[html.index('<link rel="stylesheet" href="css/'):]
         (root / "admin.html").write_text(html.replace("</body>", SCRIPT + "</body>"), encoding="utf8")
         with module.database() as db:
-            db.execute("INSERT INTO admins(username,password_hash) VALUES (?,?)",
+            db.execute("INSERT INTO admins(username,password_hash) VALUES (%s,%s)",
                        ("Admin", fixture.password_hash))
-            db.executemany("INSERT INTO orders(customer_name,total_cents,status,created_at) VALUES (?,?,?,?)",
+            db.cursor().executemany("INSERT INTO orders(customer_name,total_cents,status,created_at,paid_at,confirmed_by) VALUES (%s,%s,%s,%s,%s,%s)",
                            [('<img src=x onerror="window.injected=true">', 4200,
-                             "PENDING" if i else "PAID", module.now_text()) for i in range(201)])
+                             "PENDING" if i else "PAID", module.now_text(),
+                             None if i else module.now_text(), None if i else "Admin") for i in range(201)])
         from fastapi.responses import HTMLResponse
 
         @module.app.get("/mobile-admin")
@@ -268,7 +269,7 @@ def run():
         @module.app.post("/expire")
         def expire():
             with module.database() as db:
-                db.execute("UPDATE login_sessions SET expires_at = ?", ("2000-01-01T00:00:00+00:00",))
+                db.execute("UPDATE login_sessions SET expires_at = %s", ("2000-01-01T00:00:00+00:00",))
 
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -289,11 +290,11 @@ def run():
                     raise AssertionError(results or f"Edge sem resposta, código {process.poll()}")
                 print("OK: Pix manual, desconto, reconfirmação, histórico, login, erro de lista, indicadores, XSS, restauração, CSRF, logout, expiração, 401/403/429/500")
             finally:
-                process.terminate()
-                process.wait(timeout=10)
-                server.should_exit = True
-                thread.join(timeout=5)
-                time.sleep(1)
+                try:
+                    test_login.stop_edge(process)
+                finally:
+                    server.should_exit = True
+                    thread.join(timeout=10)
     finally:
         fixture.doClassCleanups()
 

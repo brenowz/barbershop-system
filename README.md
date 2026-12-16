@@ -1,92 +1,114 @@
 # Mauro Cortes Barbershop
 
-O FastAPI serve a API e as páginas HTML, CSS e JavaScript puro na mesma origem.
-O catálogo de serviços e preços está em `backend/main.py`. O servidor calcula os
-totais em centavos e grava pedidos, itens, imagens Pix, administradores, sessões
-e limites no SQLite em `backend/barbershop.db`.
+O FastAPI serve o site, o painel e a API na mesma origem. O PostgreSQL guarda pedidos, itens, imagens Pix, sessões e limites. O esquema mauro começa vazio. Guarde os SQLite e backups antigos offline. Não há importação automática. Se houver histórico real, reconcilie os saldos e planeje uma importação validada antes da troca. IDs numéricos podem coincidir entre instalações. Novos TXIDs usam 25 caracteres alfanuméricos aleatórios e unicidade no PostgreSQL. Os identificadores MC existentes, imagens e textos permanecem intactos.
 
-O cliente monta o carrinho e recebe o QR Code Pix estático e o Pix Copia e Cola
-da mesma emissão. Em caso de bloqueio da área de transferência, selecione o
-texto para copiar manualmente. Cobranças antigas sem texto salvo mantêm apenas
-o QR original. O painel mostra apenas o QR e permite emitir cobranças por serviços com desconto ou por valor avulso, consultar
-pendências, conferir pagamentos e consultar o histórico. O recebimento é **manual**.
+## Preparação local
 
-## Estrutura do projeto
-
-| Caminho | Responsabilidade |
-| --- | --- |
-| `index.html`, `admin.html` | Site público e painel dos barbeiros |
-| `css/style.css`, `css/admin.css` | Estilos responsivos de cada interface |
-| `js/script.js` | Catálogo, carrinho e carrossel manual de dez fotos |
-| `js/payments.js` | Emissão pública, cópia do Pix e recuperação na mesma aba |
-| `js/admin.js` | Sessão, cobranças, conferência, pendências e histórico |
-| `imgs/` | Marca, ícones, serviços e fotos do portfólio |
-| `backend/main.py` | Rotas FastAPI, segurança, catálogo, transações e migrações SQLite |
-| `backend/pix.py` | Geração local do BR Code e da imagem PNG |
-| `backend/create_admin.py` | Criação interativa de contas administrativas |
-| `backend/.env.example`, `backend/requirements.txt` | Configuração fictícia e dependências |
-| `backend/test_*.py` | Sete suítes de regressão com dados temporários |
-
-## Instalação e execução local
-
-Use PowerShell na raiz do projeto. A versão testada foi Python 3.14.3.
-Em uma instalação nova, crie um ambiente virtual em `backend/venv` pelo gerenciador
-de ambientes da IDE usando Python 3.14. Se o ambiente já existir, reutilize-o.
-Para instalar as dependências em uma instalação nova e conferir a compatibilidade, execute
+No PowerShell, com Python 3.14, PostgreSQL 16 ou compatível e Edge instalados, execute na raiz. Reutilize o ambiente virtual se já existir.
 
 ```powershell
-.\backend\venv\Scripts\python.exe -m pip install -r .\backend\requirements.txt
-.\backend\venv\Scripts\python.exe -m pip check
+py -3.14 -m venv backend/venv
+$p = '.\backend\venv\Scripts\python.exe'
+& $p -m pip install -r backend/requirements.txt
+& $p -m pip check
+$env:Path = "C:\Program Files\PostgreSQL\16\bin;$env:Path"
+& $p backend/run_tests.py
 ```
 
-### Configuração do ambiente
-
-Prepare a configuração local sem sobrescrever um arquivo existente.
+O executor inicia um cluster SCRAM temporário em loopback, usa uma base nova por suíte e encerra o cluster ao final. Não aponte as suítes para bases existentes. Para desenvolvimento com Uvicorn, configure backend/.env privado com as variáveis do exemplo, APP_ENV=development e COOKIE_SECURE=false. Apenas 127.0.0.1 em desenvolvimento dispensa TLS. Para testar o site localmente use uma base separada já migrada e Pix fictício.
 
 ```powershell
-if (-not (Test-Path -LiteralPath .\backend\.env)) {
-    Copy-Item -LiteralPath .\backend\.env.example -Destination .\backend\.env
-}
+& $p -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
-| Variável | Desenvolvimento | Produção |
-| --- | --- | --- |
-| `APP_ENV` | `development` | `production` |
-| `COOKIE_SECURE` | `false` para HTTP local | `true` com HTTPS |
-| `PUBLIC_ORDER_LIMIT` | 10 novas emissões por IP | Ajuste ao volume legítimo |
-| `PUBLIC_ORDER_WINDOW_SECONDS` | 600 segundos | Use um inteiro positivo |
+## Supabase Free e contas
 
-Configure também as [variáveis do recebedor](#recebedor-e-conciliação-pix).
-As variáveis do processo têm precedência sobre o arquivo. Reinicie após alterações.
-Nunca versione o arquivo privado, bancos, backups ou o ambiente virtual.
-
-A importação da aplicação cria ou atualiza o esquema, inclusive ao criar um
-administrador. Faça backup antes de usar uma versão nova com dados existentes.
-
-### Administrador
+1. Crie projeto dedicado, mantenha a Data API desabilitada, ative SSL Enforcement e baixe a CA em Database Settings. Em Connect escolha Session pooler IPv4 na porta 5432. Use o hostname exato do painel. Evite IP literal e modo Transaction. Mantenha certificado e segredos fora do repositório.
+2. Configure a sessão local abaixo com valores do painel. Use psql com senha interativa. A versão dos utilitários de backup deve ser compatível com a do servidor, de preferência a mesma versão principal.
 
 ```powershell
-.\backend\venv\Scripts\python.exe .\backend\create_admin.py
+$env:PGHOST='aws-0-regiao.pooler.supabase.com'
+$env:PGPORT='5432'
+$env:PGUSER='postgres.projeto_ficticio'
+$env:PGDATABASE='postgres'
+$env:PGSSLMODE='verify-full'
+$env:PGSSLROOTCERT='C:\privado\supabase.crt'
+psql -X -W
 ```
 
-Informe um usuário único de até 80 caracteres e uma senha exclusiva de pelo
-menos 12 caracteres. Confirme a senha no terminal. O utilitário armazena um hash
-Argon2 e não substitui contas existentes. Revise as contas antes da publicação.
-O painel usa sessão de oito horas, cookie HttpOnly e SameSite Strict, verificação
-CSRF nas alterações autenticadas e bloqueio de login por IP e usuário.
+3. No psql, confira a conexão TLS e crie o papel uma vez. Gere senha exclusiva em um gerenciador. O comando de senha solicita entrada oculta.
 
-### Servidor
+```sql
+\conninfo
+CREATE ROLE mauro_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 6;
+\password mauro_app
+\q
+```
+
+4. No PowerShell, rode a migração e crie uma conta por barbeiro. Em cada prompt oculto de manutenção cole a URI privada do proprietário como postgresql://postgres.projeto_ficticio:SENHA_CODIFICADA@aws-0-regiao.pooler.supabase.com:5432/postgres sem parâmetros. Codifique caracteres especiais da senha em percent-encoding localmente. Não use sites de conversão. Nunca passe URI como argumento. Cada barbeiro deve escolher senha exclusiva de 12 ou mais caracteres em terminal confiável sob supervisão do responsável. O utilitário usa Argon2 e recusa usuários existentes.
 
 ```powershell
-.\backend\venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+& $p backend/migrate.py
+& $p backend/create_admin.py
+& $p backend/create_admin.py
 ```
 
-- [Site](http://127.0.0.1:8000/)
-- [Painel](http://127.0.0.1:8000/admin.html)
-- [Saúde da API](http://127.0.0.1:8000/api/health)
-- [Documentação em desenvolvimento](http://127.0.0.1:8000/docs)
+Faça backup antes de cada atualização. Adicione arquivos SQL numerados em backend/migrations sem editar versões aplicadas. O executor usa transação e bloqueio e reaplica os grants. O Render recebe somente o papel mauro_app, sem gestão de administradores ou DDL no esquema. Confira permissões herdadas de PUBLIC, especialmente CREATE em public, e não compartilhe o projeto com outras aplicações.
 
-Use Ctrl+C para encerrar. Abra as páginas pelo servidor.
+## Render Free
+
+O Render [desaconselha Free para produção](https://render.com/docs/free). Há suspensão após inatividade e demora na primeira requisição. O banco gratuito também pode pausar. Antes de atender, abra o site e confirme /api/health/db. Mantenha uma rotina manual de contingência e reconciliação.
+
+1. Revise o diff e o histórico reescrito antes de publicar manualmente no GitHub. Não mescle a main local antiga. No Render selecione New > Web Service, conecte a branch publicada com a migração, escolha Python 3, Free, região próxima ao banco, Root Directory vazio e Auto-Deploy Off.
+2. Build Command `python -m pip install -r backend/requirements.txt`.
+3. Start Command `python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-proxy-headers --no-access-log`. Health Check Path `/api/health`.
+4. Em Environment > Secret Files crie supabase.crt com a CA em PEM. Defina PYTHON_VERSION=3.14.3, APP_ENV=production, COOKIE_SECURE=true, PGSSLROOTCERT=/etc/secrets/supabase.crt, PUBLIC_ORDER_LIMIT=10 e PUBLIC_ORDER_WINDOW_SECONDS=600. Em DATABASE_URL privada use a URI do Session pooler com usuário mauro_app.projeto_ficticio e senha própria codificada, sem query string. Configure os três campos Pix somente no ambiente privado e com autorização do responsável.
+5. Deixe TRUSTED_PROXY_CIDRS vazio até confirmar os endereços de entrada com o provedor. Nesse modo a cota é compartilhada pelo IP do proxy. Para diferenciar clientes, liste apenas redes de proxies verificadas, separadas por vírgula, incluindo saltos intermediários confiáveis. Não use * ou rotas universais, faixas de saída ou toda a rede privada. A aplicação percorre X-Forwarded-For da direita para a esquerda a partir do par TCP e para no primeiro IP externo. Valide com duas redes e cabeçalho adulterado antes de liberar. Não registre IPs ou cabeçalhos para depuração.
+6. Confira HTTPS, saúde, catálogo, /admin.html, login distinto e logout. Verifique persistência após reiniciar o serviço. Não faça cobranças de teste em produção. Se TLS falhar, confira hostname e CA segundo a [documentação do Supabase](https://supabase.com/docs/guides/database/psql). Nunca reduza a validação.
+
+### Saúde e diagnóstico
+
+Configure somente `/api/health` no Render. Responde 200 quando o processo responde, inclusive durante uma queda do banco. Para verificar acesso às tabelas use `/api/health/db` separadamente. A sonda não espera vaga, limita a conexão a 2 s e a consulta a 800 ms. DNS e transporte podem acrescentar latência. Em indisponibilidade, essa sonda e operações que precisam do banco podem retornar 503. O catálogo continua independente.
+
+Em caso de 503, compare horário, status das duas sondas e evento do servidor. `postgres unavailable` traz o tipo da exceção e SQLSTATE, quando disponível. `pix generation failed` aponta a etapa do QR. Não copie dados de clientes, URIs, cookies, chaves ou corpos de requisição em diagnósticos. Se a resposta de uma emissão se perder, confira os pendentes antes de emitir outra. Na mesma aba mantenha os dados e a conta para repetir a chave original. A aplicação não reenvia automaticamente.
+
+No Windows, preserve SystemRoot ao montar um ambiente de teste. No ensaio isolado com o ambiente apagado, a 126ª emissão falhou ao abrir a conexão porque libpq não conseguiu gerar o nonce SCRAM. Com apenas SystemRoot restaurado, passaram as 150 emissões. O executor normal mantém as variáveis do sistema. Esse resultado local não explica automaticamente um 503 remoto. Para distinguir falhas de conexão, configuração, transação ou commit, consulte os campos phase, reason e elapsed_ms junto com a operação e o SQLSTATE. Uma falha de commit pode deixar o resultado incerto. Confira os pendentes antes de repetir a operação.
+
+### Homologar o proxy em duas redes
+
+1. Use um serviço de homologação com base descartável e Pix fictício. Configure temporariamente PUBLIC_ORDER_LIMIT=1 e PUBLIC_ORDER_WINDOW_SECONDS=120. Mantenha --no-proxy-headers. Não colete nem publique endereços IP.
+2. Em Wi-Fi, gere uma cobrança fictícia e inicie um novo atendimento com outra chave. Espere 201 e depois 429. Recuperar o mesmo pedido retorna 200 e não mede a cota.
+3. Dentro da janela, use um segundo aparelho em rede móvel com Wi-Fi e VPN desligados. Uma nova emissão deve retornar 201 e a seguinte 429. Repita após expirar a janela, invertendo as redes. Se ambas forem bloqueadas juntas, podem estar compartilhando o proxy. Se a mesma rede obtiver emissões adicionais, investigue a estabilidade da origem.
+4. Com a cota esgotada, confirme em homologação que variar um X-Forwarded-For não confiável não libera outra emissão. Só habilite TRUSTED_PROXY_CIDRS para os saltos de entrada confirmados pelo provedor. Repita as medições após qualquer mudança. Restaure 10 e 600. Não use os testes para inferir ou autorizar faixas de rede.
+
+### Integridade após migrar
+
+A migração 002 exige datas e autoria coerentes em inserções e atualizações. Referência bancária continua opcional. Se aparecer aviso de histórico, os dados anteriores foram mantidos sem inventar datas ou operadores. Concilie os registros com comprovantes antes de validar a restrição como proprietário com `ALTER TABLE mauro.orders VALIDATE CONSTRAINT orders_financial_state`. Não marque a homologação como concluída enquanto houver divergências.
+
+O migrador retira concessões PUBLIC das tabelas e sequências do esquema dedicado mauro e verifica privilégios efetivos de mauro_app, inclusive CREATE nos esquemas mauro e public. Se falhar, confira a propriedade e os grants no projeto dedicado com o responsável antes de repetir. Não conceda privilégios extras ao papel da aplicação. As ferramentas de manutenção sempre exigem TLS com CA válida, inclusive se apontadas a um servidor local. O executor descartável usa sua própria configuração isolada.
+
+## Backup e restauração gratuitos
+
+Com as variáveis PG acima e a conta de manutenção, use uma pasta privada criptografada fora do projeto. Faça cópia diária e antes de mudanças, guarde uma segunda cópia criptografada offline e teste a restauração periodicamente. O arquivo contém dados pessoais, QR, hashes e sessões. O formato custom não cifra o conteúdo.
+
+```powershell
+$file = "C:\privado\mauro-$(Get-Date -Format yyyyMMdd-HHmmss).dump"
+pg_dump -W -Fc -n mauro -f $file
+if ($LASTEXITCODE -ne 0) { throw 'Backup falhou' }
+pg_restore --list $file
+Get-FileHash $file -Algorithm SHA256
+```
+
+Para restaurar, prepare um destino **vazio e isolado**. Reconfigure PGHOST, PGUSER, PGDATABASE e CA para esse destino. Verifique o hash e confirme a identidade do destino com psql antes de continuar. Crie o papel como acima. Não use --clean.
+
+```powershell
+pg_restore -W -e -1 --no-owner --no-acl -d $env:PGDATABASE $file
+if ($LASTEXITCODE -ne 0) { throw 'Restauração falhou' }
+& $p backend/migrate.py
+psql -X -W -c "SELECT status,count(*),sum(total_cents) FROM mauro.orders GROUP BY status"
+```
+
+Informe a URI do destino à migração. Compare totais e contagens com o fechamento, confira QR e histórico, invalide sessões restauradas com `DELETE FROM mauro.login_sessions` somente no destino isolado e revise as contas. Antes de uma troca real suspenda escritas, reconcilie pagamentos posteriores ao backup e verifique as sequências e a correspondência entre pedidos, TXIDs e comprovantes. Só então atualize os segredos do serviço.
 
 ## Recebedor e conciliação Pix
 
@@ -121,7 +143,7 @@ todas as páginas e excluem recusados. O total recebido soma apenas pedidos pago
 - `PUBLIC_ORDER_LIMIT=10` e `PUBLIC_ORDER_WINDOW_SECONDS=600` são valores
   iniciais ajustáveis, inteiros positivos. A janela é móvel por IP. Novas
   emissões públicas além do limite recebem HTTP 429 e `Retry-After` em segundos.
-  Os registros persistem no SQLite. A limpeza de registros expirados ocorre
+  Os registros persistem no PostgreSQL. A limpeza de registros expirados ocorre
   em novas emissões bem-sucedidas e preserva todos os pedidos e cobranças.
 - Clientes de uma rede compartilhada podem consumir a mesma cota. IPs variáveis
   ou distribuídos reduzem a eficácia. Monitore o volume e ajuste a política.
@@ -136,70 +158,3 @@ todas as páginas e excluem recusados. O total recebido soma apenas pedidos pago
   administrativas usam 15 s. Um tempo limite não desfaz uma gravação no
   servidor. Após falha ao confirmar ou recusar, confira pendências e histórico.
   Essas ações não são repetidas automaticamente.
-
-## Testes isolados
-
-Execute na raiz com o ambiente virtual. Os testes usam cópias temporárias,
-dados fictícios e SQLite isolado. Os dois testes de interface exigem Edge
-instalado no Windows. Se necessário, configure `EDGE_BIN` com o caminho do executável.
-
-```powershell
-$p = '.\backend\venv\Scripts\python.exe'
-& $p -B backend/test_login.py
-& $p -B backend/test_pix.py
-& $p -B backend/test_manual.py
-& $p -B backend/test_payments.py
-& $p -B backend/test_priority.py
-& $p -B backend/test_public.py --browser
-& $p -B backend/test_admin_browser.py
-```
-
-## Hospedagem e segurança
-
-Monte a distribuição com as duas páginas, `js/`, `css/`, os recursos de `imgs/`,
-os três módulos Python e as dependências de `backend/requirements.txt`.
-Não distribua a pasta `.git`, o ambiente virtual local, arquivos de editor,
-caches, testes ou cópias de bancos com o código. Provisione separadamente os
-dados persistentes e as variáveis privadas. Execute os testes antes da publicação.
-
-Use hospedagem com processo Python persistente, disco local durável e gravável
-para o banco e seus arquivos auxiliares. Mantenha uma instância com acesso ao
-mesmo arquivo SQLite. Publicar somente os arquivos estáticos deixa a API indisponível.
-Sirva apenas as rotas da aplicação, nunca a raiz do repositório.
-
-Defina `APP_ENV=production` e `COOKIE_SECURE=true`. A produção rejeita a
-inicialização sem o cookie seguro e desabilita Swagger, ReDoc e OpenAPI.
-Configure HTTPS no proxy reverso, redirecione HTTP e impeça acesso externo
-direto ao Uvicorn. O cookie seguro depende do HTTPS real.
-
-O aplicativo usa o endereço fornecido pelo servidor ASGI. Atrás de proxy,
-configure o proxy para substituir os cabeçalhos de encaminhamento recebidos
-do cliente. Habilite `--proxy-headers` com `--forwarded-allow-ips` restrito aos
-endereços reais dos proxies confiáveis. Nunca use confiança irrestrita.
-Com o proxy no mesmo host e origem em loopback, por exemplo, use
-`--proxy-headers --forwarded-allow-ips 127.0.0.1` no lugar de `--no-proxy-headers`.
-Sem encaminhamento confiável, todos os clientes podem compartilhar a cota do proxy.
-
-As respostas administrativas usam no-store. O servidor bloqueia incorporação
-em frames, desativa detecção de tipo de conteúdo e restringe o envio de Referer
-à mesma origem. Preserve essas políticas no proxy e não armazene a API em cache.
-O frontend utiliza fontes do Google, imagens locais e QR Codes em data URLs.
-
-## Backup e restauração
-
-1. Antes de migrar e em intervalos regulares, interrompa todas as gravações e
-   encerre a aplicação de forma limpa. Para backup online, use uma ferramenta
-   compatível com a API de backup do SQLite.
-2. Com o banco fechado e consistente, mantenha uma cópia protegida fora do
-   diretório público e do repositório. Preserve arquivos auxiliares necessários
-   à recuperação. Proteja também a configuração do recebedor separadamente.
-3. Teste a restauração em ambiente isolado. Verifique a integridade do SQLite,
-   os totais, o histórico e as pendências antes de substituir a base operacional.
-4. Antes de voltar a emitir, concilie com o extrato as operações posteriores ao
-   backup. Uma restauração antiga pode reverter pedidos, sessões e identificadores.
-
-## Autor
-
-**Breno Barros** — Backend & Software Engineering
-- **LinkedIn:** [linkedin.com/in/brenobarrosdev](https://linkedin.com/in/brenobarrosdev)
-- **GitHub:** [@brenowz](https://github.com/brenowz)

@@ -19,3 +19,11 @@ venv/
 .venv/
 __pycache__/
 *.pyc
+# Arquivos privados PostgreSQL
+*.dump
+*.backup
+*.pem
+*.crt
+*.cer
+.pgpass
+pgpass.conf

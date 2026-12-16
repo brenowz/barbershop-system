@@ -20,9 +20,9 @@ import test_login
 
 def check_api(url, module):
     with module.database() as db:
-        db.execute("INSERT INTO orders(customer_name,total_cents,status,created_at) VALUES (?,?,?,?)",
+        db.execute("INSERT INTO orders(customer_name,total_cents,status,created_at) VALUES (%s,%s,%s,%s)",
                    ("Legado", 1234, "NEEDS_REVIEW", module.now_text()))
-    module.initialize_database()
+    test_login.remigrate()
     with urlopen(url + "/api/catalog") as response:
         catalog = json.load(response)
     prices = {item["id"]: item["price_cents"] for item in catalog}
@@ -50,11 +50,13 @@ def check_api(url, module):
     send(dict(customer_name="Teste", service_ids=["barba"]), 422)
     order = send(payload, 201)
     assert order["status"] == "PENDING" and order["total_cents"] == sum(prices.values())
-    assert order["pix_qr_data_url"].startswith("data:image/png;base64,") and order["pix_copy_paste"] == module.pix.payload(sum(prices.values()), "MC2")
+    assert order["pix_qr_data_url"].startswith("data:image/png;base64,")
     with module.database() as db:
+        txid = db.execute("SELECT txid FROM public_pix WHERE order_id=%s", (order["id"],)).fetchone()["txid"]
+        assert order["pix_copy_paste"] == module.pix.payload(sum(prices.values()), txid)
         rows = db.execute("SELECT status,total_cents FROM orders ORDER BY id").fetchall()
-        assert [tuple(row) for row in rows] == [("NEEDS_REVIEW", 1234), ("PENDING", sum(prices.values()))]
-        assert dict(db.execute("SELECT service_id,price_cents FROM order_items").fetchall()) == prices
+        assert [tuple(row.values()) for row in rows] == [("NEEDS_REVIEW", 1234), ("PENDING", sum(prices.values()))]
+        assert {r["service_id"]: r["price_cents"] for r in db.execute("SELECT service_id,price_cents FROM order_items")} == prices
     print("OK: catálogo, preços, validações, divergência, totais, PENDING e legado")
 
 
@@ -264,13 +266,11 @@ def check_browser(url, module):
     try:
         assert done.wait(65) and results == ["OK"], results
         with module.database() as db:
-            assert db.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 4
-            assert db.execute("SELECT total_cents FROM orders WHERE customer_name = ?", ("Cliente",)).fetchone()[0] == 3750
+            assert db.execute("SELECT COUNT(*) FROM orders").fetchone()["count"] == 4
+            assert db.execute("SELECT total_cents FROM orders WHERE customer_name = %s", ("Cliente",)).fetchone()["total_cents"] == 3750
         print("OK: Edge, catálogo, carrossel, recuperação, cópia, novo atendimento, 320/360/390/430 px e indisponibilidade")
     finally:
-        process.terminate()
-        process.wait(timeout=10)
-        time.sleep(1)
+        test_login.stop_edge(process)
 
 
 @patch.dict(os.environ, PIX_KEY="teste@example.com", PIX_RECEIVER_NAME="João Exemplo",

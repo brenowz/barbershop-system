@@ -1,4 +1,4 @@
-﻿"""Emissão administrativa em SQLite temporário. Executar com python -B backend/test_manual.py."""
+"""Emissão administrativa em PostgreSQL temporário. Executar com python -B backend/test_manual.py."""
 import os
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
@@ -18,7 +18,7 @@ def run():
         client.setUp()
         app = fixture.module
         with app.database() as db:
-            db.execute("INSERT INTO admins(username,password_hash) VALUES (?,?)",
+            db.execute("INSERT INTO admins(username,password_hash) VALUES (%s,%s)",
                        ("Outro", fixture.password_hash))
 
         def login(user):
@@ -48,7 +48,7 @@ def run():
 
         def counts():
             with app.database() as db:
-                return [db.execute("SELECT COUNT(*) FROM " + t).fetchone()[0]
+                return [db.execute("SELECT COUNT(*) FROM " + t).fetchone()["count"]
                         for t in ("orders", "order_items", "public_pix")]
 
         for route in ("pix/manual", "pix/preview"):
@@ -98,11 +98,13 @@ def run():
         assert issue(dict(custom, amount_cents=1000000))[0] == 201
         assert issue(dict(services, discount={"type":"fixed","value":1899}))[2]["total_cents"] == 1
         fixture.load_app()
+        # Preserve o relógio de 2030 da emissão após simular o reinício.
+        fixture.module.utc_now = lambda: client.now
         with patch.dict(os.environ, PIX_KEY="outra@example.com"):
             assert issue(percent, key)[2] == order
-            assert get("orders/1/pix")["pix_qr_data_url"] == order["pix_qr_data_url"]
-        assert client.call("orders/1/amount", {"amount":40}, headers=auth, method="PATCH")[0] == 409
-        assert client.call("orders/1/confirm", {"receipt_verified": True, "bank_reference":"ABC123", "expected_total_cents": 1662}, headers=other)[0] == 200
+            assert get(f"orders/{order['id']}/pix")["pix_qr_data_url"] == order["pix_qr_data_url"]
+        assert client.call(f"orders/{order['id']}/amount", {"amount":40}, headers=auth, method="PATCH")[0] == 409
+        assert client.call(f"orders/{order['id']}/confirm", {"receipt_verified": True, "bank_reference":"ABC123", "expected_total_cents": 1662}, headers=other)[0] == 200
         assert client.call(f"orders/{single['id']}/reject", headers=auth)[0] == 200
         assert issue(percent, key)[2]["pix_qr_data_url"] is None
         assert get("orders")["summary"]["received_cents"] == 1662

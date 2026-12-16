@@ -89,16 +89,16 @@ def run():
         client.now += timedelta(seconds=1)
         assert issue(str(uuid4()))[0] == 201
         with module.database() as db:
-            assert db.execute("SELECT COUNT(*) FROM public_issues").fetchone()[0] == 1
-            assert db.execute("SELECT COUNT(*) FROM public_pix").fetchone()[0] == 12
+            assert db.execute("SELECT COUNT(*) FROM public_issues").fetchone()["count"] == 1
+            assert db.execute("SELECT COUNT(*) FROM public_pix").fetchone()["count"] == 12
         print("OK: rollback, limite concorrente, IP, reinício, recuperação, janela e limpeza")
 
         _, headers, login = client.login(password="senha-de-teste")
         cookie = SimpleCookie(headers[b"set-cookie"].decode())[module.COOKIE_NAME]
         auth = {"cookie": cookie.key + "=" + cookie.value, "x-csrf-token": login["csrf_token"]}
         with module.database() as db:
-            db.executemany("INSERT INTO orders(customer_name,total_cents,status,created_at) "
-                           "VALUES ('Legado',1200,'PENDING',?)", [(module.now_text(),)] * 16)
+            db.cursor().executemany("INSERT INTO orders(customer_name,total_cents,status,created_at) "
+                           "VALUES ('Legado',1200,'PENDING',%s)", [(module.now_text(),)] * 16)
 
         def listing(page):
             status, headers, data = client.call("orders?page=" + str(page), headers=auth, method="GET")
@@ -108,23 +108,23 @@ def run():
         a, b = listing(1), listing(2)
         assert a["summary"] == b["summary"] == dict(total=28, paid=0, pending=28, received_cents=0)
         assert len(a["orders"]) == 25 and len(b["orders"]) == 3
-        assert [o["id"] for o in a["orders"] + b["orders"]] == list(range(28, 0, -1))
+        assert [o["id"] for o in a["orders"] + b["orders"]] == sorted({o["id"] for o in a["orders"] + b["orders"]}, reverse=True)
+        latest = a["orders"][0]["id"]
         assert all(o["items"][0]["id"] == "barba" for o in b["orders"])
         assert listing(3)["page"] == 2
         print("OK: paginação, itens e indicadores globais")
 
         def confirm(amount):
             payload = {"receipt_verified": True, "bank_reference": "TESTE-28", "expected_total_cents": amount}
-            return client.call("orders/28/confirm", payload, headers=auth)
+            return client.call(f"orders/{latest}/confirm", payload, headers=auth)
 
         for invalid in (True, 0, -1, "1200", 1200.0, None):
             assert confirm(invalid)[0] == 422
-        assert client.call("orders/28/confirm", {"receipt_verified": True, "bank_reference": "REF"}, headers=auth)[0] == 422
+        assert client.call(f"orders/{latest}/confirm", {"receipt_verified": True, "bank_reference": "REF"}, headers=auth)[0] == 422
         # Uma segunda conexão detém o bloqueio de escrita e muda o valor conferido.
         with ThreadPoolExecutor(1) as pool:
             with module.database() as db:
-                db.execute("BEGIN IMMEDIATE")
-                db.execute("UPDATE orders SET total_cents=1500 WHERE id=28")
+                db.execute("UPDATE orders SET total_cents=1500 WHERE id=%s", (latest,))
                 future = pool.submit(confirm, a["orders"][0]["total_cents"])
             status, headers, _ = future.result()
         assert status == 409 and headers[b"x-checkout-conflict"] == b"amount"

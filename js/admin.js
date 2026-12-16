@@ -728,7 +728,12 @@ async function generateManualPix(event) {
   } catch (error) {
     if (revision !== manualRevision) return;
     if (error.conflict === "prices") await loadManualCatalog(true);
-    else $("#pix-feedback").textContent = error.message;
+    else if (!error.status || error.status >= 500) {
+      $("#pix-feedback").textContent =
+        "Falha de conexão ou do servidor. A cobrança pode ter sido registrada mesmo sem resposta. " +
+        "Consulte os atendimentos pendentes antes de emitir novamente. " +
+        "Para recuperar a mesma operação, mantenha os dados e tente de novo nesta aba.";
+    } else $("#pix-feedback").textContent = error.message;
   } finally {
     issuing = false;
     $("#pix-form").inert = false;

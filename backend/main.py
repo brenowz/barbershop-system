@@ -1,25 +1,26 @@
-"""API, persistência SQLite e páginas do Mauro Cortes Barbershop."""
+"""API, persistência PostgreSQL e páginas do Mauro Cortes Barbershop."""
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
 import secrets
-import sqlite3
 import unicodedata
-from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
+import psycopg
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool, StrictInt
@@ -27,9 +28,9 @@ from starlette.datastructures import MutableHeaders
 
 # Suporta tanto backend.main no Uvicorn quanto main no utilitário de administração.
 if __package__:
-    from . import pix
+    from . import pix, storage
 else:
-    import pix
+    import pix, storage
 
 
 # ==========================================
@@ -38,7 +39,7 @@ else:
 
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = BACKEND_DIR.parent
-DB_PATH = BACKEND_DIR / "barbershop.db"
+
 
 load_dotenv(BACKEND_DIR / ".env")
 
@@ -260,28 +261,34 @@ class PaymentConfirmation(BaseModel):
 
 
 # ==========================================
-# SQLITE
+# POSTGRESQL
 # ==========================================
 
-@contextmanager
-def database():
-    connection = sqlite3.connect(
-        DB_PATH,
-        timeout=10
+database = storage.factory(os.getenv("DATABASE_URL"), PRODUCTION)
+TRUSTED = tuple(ip_network(net.strip()) for net in
+                os.getenv("TRUSTED_PROXY_CIDRS", "").split(",") if net.strip())
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    # Evita ecoar senhas ou o corpo de uma requisição inválida.
+    return JSONResponse({"detail": "Dados inválidos."}, status_code=422)
+
+
+@app.exception_handler(psycopg.Error)
+async def unavailable(request, exc):
+    # Não registrar texto de exceção, URL, parâmetros, IP ou corpo.
+    logging.getLogger("uvicorn.error").warning(
+        "postgres unavailable operation=%s type=%s state=%s",
+        getattr(request.scope.get("route"), "name", "unknown"),
+        type(exc).__name__, exc.sqlstate or "unknown"
     )
+    return JSONResponse({"detail": "Banco temporariamente indisponível."}, status_code=503)
 
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA busy_timeout = 10000")
 
-    try:
-        yield connection
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
+@app.exception_handler(psycopg.errors.UniqueViolation)
+async def duplicate(request, exc):
+    return JSONResponse({"detail": "Referência ou operação já utilizada."}, status_code=409)
 
 
 def utc_now():
@@ -290,132 +297,6 @@ def utc_now():
 
 def now_text():
     return utc_now().isoformat()
-
-
-def ensure_order_tables(db):
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS orders (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            customer_name TEXT NOT NULL,
-            total_cents INTEGER NOT NULL,
-            status TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        )
-    """)
-
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS order_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            order_id INTEGER NOT NULL,
-            service_id TEXT NOT NULL,
-            service_name TEXT NOT NULL,
-            price_cents INTEGER NOT NULL,
-            FOREIGN KEY (order_id)
-                REFERENCES orders(id)
-        )
-    """)
-
-    # Acrescenta colunas sem recriar orders.
-    columns = {row["name"] for row in db.execute("PRAGMA table_info(orders)")}
-    new_columns = {
-        "paid_at": "TEXT",
-        "bank_reference": "TEXT",
-        "confirmed_by": "TEXT",
-        "rejected_by": "TEXT",
-        "rejected_at": "TEXT",
-        "origin": "TEXT",
-        "mode": "TEXT",
-        "original_cents": "INTEGER",
-        "discount_type": "TEXT",
-        "discount_value": "INTEGER",
-        "discount_cents": "INTEGER",
-        "issued_by": "TEXT"
-    }
-
-    for name, column_type in new_columns.items():
-        if name not in columns:
-            db.execute(f"ALTER TABLE orders ADD COLUMN {name} {column_type}")
-
-
-def ensure_pix_tables(db):
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS public_pix (
-            order_id INTEGER PRIMARY KEY REFERENCES orders(id),
-            key_hash TEXT UNIQUE NOT NULL,
-            request_hash TEXT NOT NULL,
-            txid TEXT UNIQUE NOT NULL,
-            png BLOB NOT NULL,
-            payload TEXT
-        )
-    """)
-
-    # Não reconstruir cobranças antigas com a chave atual do recebedor.
-    if "payload" not in {row["name"] for row in db.execute("PRAGMA table_info(public_pix)")}:
-        db.execute("ALTER TABLE public_pix ADD COLUMN payload TEXT")
-
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS payment_history
-        ON orders(status, paid_at DESC, id DESC)
-    """)
-
-    db.execute("CREATE INDEX IF NOT EXISTS items_by_order ON order_items(order_id)")
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS public_issues (
-            bucket TEXT NOT NULL, issued_at REAL NOT NULL
-        )
-    """)
-    db.execute("CREATE INDEX IF NOT EXISTS issues_by_ip ON public_issues(bucket, issued_at)")
-    db.execute("CREATE INDEX IF NOT EXISTS issues_by_time ON public_issues(issued_at)")
-
-
-def ensure_admin_tables(db):
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS admins (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password_hash TEXT NOT NULL
-        )
-    """)
-
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS login_failures (
-            bucket TEXT NOT NULL,
-            failed_at REAL NOT NULL,
-            expires_at REAL NOT NULL
-        )
-    """)
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS login_failures_bucket
-        ON login_failures(bucket, failed_at)
-    """)
-    db.execute("""
-        CREATE INDEX IF NOT EXISTS login_failures_expiry
-        ON login_failures(expires_at)
-    """)
-
-    # Sessões de login
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS login_sessions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            admin_id INTEGER NOT NULL,
-            token_hash TEXT UNIQUE NOT NULL,
-            csrf_token TEXT NOT NULL,
-            expires_at TEXT NOT NULL,
-            FOREIGN KEY (admin_id)
-                REFERENCES admins(id)
-        )
-    """)
-
-
-def initialize_database():
-    """Aplica as alterações aditivas na mesma conexão, inclusive em bancos legados."""
-    with database() as db:
-        ensure_order_tables(db)
-        ensure_pix_tables(db)
-        ensure_admin_tables(db)
-
-
-initialize_database()
 
 
 # ==========================================
@@ -447,7 +328,7 @@ def require_admin(request: Request):
                 a.username
             FROM login_sessions s
             JOIN admins a ON a.id = s.admin_id
-            WHERE s.token_hash = ?
+            WHERE s.token_hash = %s
         """, (hash_token(token),)).fetchone()
 
     if not row:
@@ -456,9 +337,7 @@ def require_admin(request: Request):
             detail="Sessão inválida."
         )
 
-    if datetime.fromisoformat(
-        row["expires_at"]
-    ) <= utc_now():
+    if row["expires_at"] <= utc_now():
         raise HTTPException(
             status_code=401,
             detail="Sessão expirada. Entre novamente."
@@ -485,7 +364,7 @@ def require_admin(request: Request):
 
 def get_order_or_404(db, order_id):
     order = db.execute(
-        "SELECT * FROM orders WHERE id = ?",
+        "SELECT * FROM orders WHERE id = %s FOR UPDATE",
         (order_id,)
     ).fetchone()
 
@@ -501,7 +380,7 @@ def get_order_or_404(db, order_id):
 def items_by_order(db, rows):
     grouped = {row["id"]: [] for row in rows}
     if grouped:
-        params = ",".join("?" for _ in grouped)
+        params = ",".join("%s" for _ in grouped)
         for item in db.execute(
             f"SELECT * FROM order_items WHERE order_id IN ({params}) ORDER BY order_id, id",
             tuple(grouped)
@@ -566,7 +445,14 @@ def decimal_to_cents(amount):
 # ==========================================
 
 @app.get("/api/health")
-def health():
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/api/health/db")
+def database_health():
+    with database(probe=True) as db:
+        db.execute("SELECT id FROM orders LIMIT 0")
     return {"status": "ok"}
 
 
@@ -640,16 +526,16 @@ def create_order(order: OrderCreate, request: Request, response: Response,
 def reserve_public_issue(db, bucket):
     # A reserva e a limpeza só são confirmadas junto com a emissão.
     now = utc_now().timestamp()
-    db.execute("DELETE FROM public_issues WHERE issued_at <= ?", (now - PUBLIC_WINDOW,))
+    db.execute("DELETE FROM public_issues WHERE issued_at <= %s", (now - PUBLIC_WINDOW,))
     row = db.execute("""
-        SELECT issued_at FROM public_issues WHERE bucket = ?
-        ORDER BY issued_at DESC LIMIT 1 OFFSET ?
+        SELECT issued_at FROM public_issues WHERE bucket = %s
+        ORDER BY issued_at DESC LIMIT 1 OFFSET %s
     """, (bucket, PUBLIC_LIMIT - 1)).fetchone()
     if row:
         retry = max(1, math.ceil(row["issued_at"] + PUBLIC_WINDOW - now))
         raise HTTPException(429, "Limite de emissões atingido. Tente mais tarde.",
                             headers={"Retry-After": str(retry)})
-    db.execute("INSERT INTO public_issues VALUES (?, ?)", (bucket, now))
+    db.execute("INSERT INTO public_issues VALUES (%s, %s)", (bucket, now))
 
 
 def operation_hashes(order, customer_name, idempotency_key, admin):
@@ -674,19 +560,19 @@ def insert_order(db, order, customer_name, prices, totals, admin):
         INSERT INTO orders (
             customer_name, total_cents, status, created_at, origin, mode,
             original_cents, discount_type, discount_value, discount_cents, issued_by
-        ) VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (%s, %s, 'PENDING', %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
     """, (
         customer_name, total_cents, now_text(), "admin" if admin else "public",
         order.mode if admin else "services", totals["original_cents"],
         discount.type if discount else None, discount.value if discount else None,
         totals["discount_cents"], admin["username"] if admin else None
     ))
-    order_id = cursor.lastrowid
+    order_id = cursor.fetchone()["id"]
 
     for service_id, price_cents in prices.items():
         db.execute("""
             INSERT INTO order_items (order_id, service_id, service_name, price_cents)
-            VALUES (?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s)
         """, (order_id, service_id, CATALOG[service_id]["name"], price_cents))
     return order_id
 
@@ -706,10 +592,10 @@ def issue_pix(order, response, idempotency_key, admin=None, *, bucket=None):
     key_hash, request_hash = operation_hashes(order, customer_name, idempotency_key, admin)
     with database() as db:
         # A consulta e a criação compartilham o mesmo bloqueio de escrita.
-        db.execute("BEGIN IMMEDIATE")
+        db.execute("SELECT pg_advisory_xact_lock(501)")
         previous = db.execute("""
             SELECT o.*, p.png, p.payload, p.request_hash FROM public_pix p
-            JOIN orders o ON o.id = p.order_id WHERE p.key_hash = ?
+            JOIN orders o ON o.id = p.order_id WHERE p.key_hash = %s
         """, (key_hash,)).fetchone()
         if previous:
             if previous["request_hash"] != request_hash:
@@ -723,12 +609,13 @@ def issue_pix(order, response, idempotency_key, admin=None, *, bucket=None):
             reserve_public_issue(db, bucket)
         order_id = insert_order(db, order, customer_name, prices, totals, admin)
         try:
-            txid, png, payload = pix.generate(totals["total_cents"], order_id)
-        except Exception:
+            txid, png, payload = pix.generate(totals["total_cents"])
+        except Exception as exc:
+            logging.getLogger("uvicorn.error").warning("pix generation failed type=%s", type(exc).__name__)
             raise HTTPException(503, "Não foi possível gerar o Pix. Tente novamente ou fale com o barbeiro.") from None
         db.execute("""
             INSERT INTO public_pix (order_id, key_hash, request_hash, txid, png, payload)
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s)
         """, (order_id, key_hash, request_hash, txid, png, payload if admin is None else None))
         return issued_order(get_order_or_404(db, order_id), png, admin, payload)
 
@@ -761,6 +648,14 @@ def ip_bucket(request):
     host = request.client.host if request.client else "unknown"
     try:
         address = ip_address(host)
+        # Percorre da direita até o primeiro salto fora da lista confiável.
+        chain = ",".join(request.headers.getlist("x-forwarded-for"))
+        for entry in reversed(chain.split(",")):
+            if not any(address in network for network in TRUSTED):
+                break
+            if "%" in entry:
+                raise ValueError
+            address = ip_address(entry.strip())
         host = str(getattr(address, "ipv4_mapped", None) or address)
     except ValueError:
         host = "unknown"
@@ -776,12 +671,12 @@ def check_login(data, buckets):
     # Serializa a verificação e a gravação entre processos. Retorna a falha
     # para que o contexto confirme a transação antes de responder com 401.
     with database() as db:
-        db.execute("BEGIN IMMEDIATE")
+        db.execute("SELECT pg_advisory_xact_lock(502)")
         now = utc_now().timestamp()
-        db.execute("DELETE FROM login_failures WHERE expires_at <= ?", (now,))
+        db.execute("DELETE FROM login_failures WHERE expires_at <= %s", (now,))
         rows = db.execute("""
             SELECT bucket, COUNT(*) AS failures, MAX(expires_at) AS deadline
-            FROM login_failures WHERE bucket IN (?, ?) GROUP BY bucket
+            FROM login_failures WHERE bucket IN (%s, %s) GROUP BY bucket
         """, buckets).fetchall()
         counts = {row["bucket"]: row["failures"] for row in rows}
         deadline = max((row["deadline"] for row in rows
@@ -792,7 +687,7 @@ def check_login(data, buckets):
         admin = db.execute("""
             SELECT id, username, password_hash
             FROM admins
-            WHERE username = ?
+            WHERE username = %s
         """, (data.username.strip(),)).fetchone()
 
         try:
@@ -812,11 +707,11 @@ def check_login(data, buckets):
                 # quando chegarem novas requisições durante esse intervalo.
                 expiry = now + LOGIN_BLOCK
                 db.execute("""
-                    UPDATE login_failures SET expires_at = ? WHERE bucket = ?
+                    UPDATE login_failures SET expires_at = %s WHERE bucket = %s
                 """, (expiry, bucket))
             db.execute("""
                 INSERT INTO login_failures (bucket, failed_at, expires_at)
-                VALUES (?, ?, ?)
+                VALUES (%s, %s, %s)
             """, (bucket, now, expiry))
         return None, None
 
@@ -846,7 +741,7 @@ def admin_login(data: LoginData, request: Request, response: Response):
     with database() as db:
         db.execute("""
             DELETE FROM login_sessions
-            WHERE expires_at <= ?
+            WHERE expires_at <= %s
         """, (now_text(),))
 
         db.execute("""
@@ -856,7 +751,7 @@ def admin_login(data: LoginData, request: Request, response: Response):
                 csrf_token,
                 expires_at
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s)
         """, (
             admin["id"],
             hash_token(token),
@@ -902,7 +797,7 @@ def admin_logout(
     with database() as db:
         db.execute("""
             DELETE FROM login_sessions
-            WHERE token_hash = ?
+            WHERE token_hash = %s
         """, (hash_token(token),))
 
     response.delete_cookie(
@@ -923,7 +818,7 @@ def stored_pix(order_id: int, response: Response, admin=Depends(require_admin)):
     with database() as db:
         row = db.execute("""
             SELECT p.png FROM public_pix p JOIN orders o ON o.id = p.order_id
-            WHERE o.id = ? AND o.status = 'PENDING'
+            WHERE o.id = %s AND o.status = 'PENDING'
         """, (order_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Não há Pix pendente para este atendimento.")
@@ -933,7 +828,7 @@ def stored_pix(order_id: int, response: Response, admin=Depends(require_admin)):
 @app.get("/api/admin/orders")
 def admin_orders(admin=Depends(require_admin), page: int = Query(1, ge=1, le=1000000000)):
     with database() as db:
-        db.execute("BEGIN")
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         counts = db.execute("""
             SELECT
                 COUNT(*) AS total,
@@ -952,7 +847,7 @@ def admin_orders(admin=Depends(require_admin), page: int = Query(1, ge=1, le=100
         rows = db.execute("""
             SELECT o.*, p.txid FROM orders o LEFT JOIN public_pix p ON p.order_id = o.id
             WHERE o.status IN ('PENDING', 'NEEDS_REVIEW')
-            ORDER BY o.id DESC LIMIT ? OFFSET ?
+            ORDER BY o.id DESC LIMIT %s OFFSET %s
         """, (PAGE_SIZE, (page - 1) * PAGE_SIZE)).fetchall()
         items = items_by_order(db, rows)
         orders = [
@@ -985,9 +880,8 @@ def update_order_amount(
     new_cents = decimal_to_cents(data.amount)
 
     with database() as db:
-        db.execute("BEGIN IMMEDIATE")
         order = get_order_or_404(db, order_id)
-        if db.execute("SELECT 1 FROM public_pix WHERE order_id = ?", (order_id,)).fetchone():
+        if db.execute("SELECT 1 FROM public_pix WHERE order_id = %s", (order_id,)).fetchone():
             raise HTTPException(409, "Este atendimento já possui Pix com valor definido.")
 
         if order["status"] not in ("PENDING", "NEEDS_REVIEW"):
@@ -997,10 +891,10 @@ def update_order_amount(
             )
 
         minimum = db.execute("""
-            SELECT COALESCE(SUM(price_cents), 0)
+            SELECT COALESCE(SUM(price_cents), 0) AS minimum
             FROM order_items
-            WHERE order_id = ?
-        """, (order_id,)).fetchone()[0]
+            WHERE order_id = %s
+        """, (order_id,)).fetchone()["minimum"]
 
         if new_cents < minimum:
             raise HTTPException(
@@ -1013,9 +907,9 @@ def update_order_amount(
 
         db.execute("""
             UPDATE orders
-            SET total_cents = ?,
+            SET total_cents = %s,
                 status = 'PENDING'
-            WHERE id = ?
+            WHERE id = %s
         """, (new_cents, order_id))
 
         updated = get_order_or_404(db, order_id)
@@ -1041,7 +935,6 @@ def confirm_payment(order_id: int, data: PaymentConfirmation, admin=Depends(requ
         raise HTTPException(422, "Informe uma referência bancária válida.")
 
     with database() as db:
-        db.execute("BEGIN IMMEDIATE")
         order = get_order_or_404(db, order_id)
         if order["status"] != "PENDING":
             raise HTTPException(409, "Somente atendimentos pendentes podem ser confirmados.")
@@ -1050,18 +943,9 @@ def confirm_payment(order_id: int, data: PaymentConfirmation, admin=Depends(requ
             raise HTTPException(409, "Valor alterado. Confira novamente antes de confirmar.",
                                 headers={"X-Checkout-Conflict": "amount"})
 
-        # Inclui referências legadas sem alterar nem consolidar duplicatas antigas.
-        db.create_function("normalized_ref", 1, normalize_reference)
-        if reference is not None and db.execute("""
-            SELECT 1 FROM orders
-            WHERE bank_reference IS NOT NULL AND normalized_ref(bank_reference) = ?
-            LIMIT 1
-        """, (reference,)).fetchone():
-            raise HTTPException(409, "Referência bancária já utilizada.")
-
         db.execute("""
-            UPDATE orders SET status = 'PAID', paid_at = ?, bank_reference = ?, confirmed_by = ?
-            WHERE id = ? AND status = 'PENDING'
+            UPDATE orders SET status = 'PAID', paid_at = %s, bank_reference = %s, confirmed_by = %s
+            WHERE id = %s AND status = 'PENDING'
         """, (now_text(), reference, admin["username"], order_id))
         return serialize_order(db, get_order_or_404(db, order_id))
 
@@ -1069,11 +953,10 @@ def confirm_payment(order_id: int, data: PaymentConfirmation, admin=Depends(requ
 @app.post("/api/admin/orders/{order_id}/reject")
 def reject_order(order_id: int, admin=Depends(require_admin)):
     with database() as db:
-        db.execute("BEGIN IMMEDIATE")
         get_order_or_404(db, order_id)
         changed = db.execute("""
-            UPDATE orders SET status = 'REJECTED', rejected_at = ?, rejected_by = ?
-            WHERE id = ? AND status IN ('PENDING', 'NEEDS_REVIEW')
+            UPDATE orders SET status = 'REJECTED', rejected_at = %s, rejected_by = %s
+            WHERE id = %s AND status IN ('PENDING', 'NEEDS_REVIEW')
         """, (now_text(), admin["username"], order_id))
         if not changed.rowcount:
             raise HTTPException(409, "Este atendimento já foi encerrado.")
@@ -1083,11 +966,11 @@ def reject_order(order_id: int, admin=Depends(require_admin)):
 @app.get("/api/admin/payments")
 def payment_history(page: int = Query(1, ge=1, le=1000000000), admin=Depends(require_admin)):
     with database() as db:
-        db.execute("BEGIN")
-        total = db.execute("SELECT COUNT(*) FROM orders WHERE status = 'PAID'").fetchone()[0]
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        total = db.execute("SELECT COUNT(*) FROM orders WHERE status = 'PAID'").fetchone()["count"]
         rows = db.execute("""
             SELECT * FROM orders WHERE status = 'PAID'
-            ORDER BY paid_at DESC, id DESC LIMIT ? OFFSET ?
+            ORDER BY paid_at DESC, id DESC LIMIT %s OFFSET %s
         """, (PAGE_SIZE, (page - 1) * PAGE_SIZE)).fetchall()
         items = items_by_order(db, rows)
         return {

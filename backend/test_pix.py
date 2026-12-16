@@ -79,7 +79,7 @@ def run():
 
         def counts():
             with app.database() as db:
-                return tuple(db.execute("SELECT COUNT(*) FROM " + name).fetchone()[0]
+                return tuple(db.execute("SELECT COUNT(*) FROM " + name).fetchone()["count"]
                              for name in ("orders", "order_items", "public_pix"))
 
         for name, invalid in (("PIX_KEY", "invalida"), ("PIX_RECEIVER_NAME", "A"*26),
@@ -106,20 +106,24 @@ def run():
             assert send()[2] == order
         assert counts() == (1, 1, 1)
         with app.database() as db:
-            db.execute("INSERT INTO admins(username,password_hash) VALUES (?,?)",
+            db.execute("INSERT INTO admins(username,password_hash) VALUES (%s,%s)",
                        ("Admin", fixture.password_hash))
         client = fixture()
         _, headers, login = client.login(password="senha-de-teste")
         cookie = SimpleCookie(headers[b"set-cookie"].decode())[app.COOKIE_NAME]
         auth = {"cookie": cookie.key + "=" + cookie.value, "x-csrf-token": login["csrf_token"]}
-        assert client.call("orders/1/pix", method="GET")[0] == 401
-        assert client.call("orders/1/pix", headers=auth, method="GET")[2]["pix_qr_data_url"] == order["pix_qr_data_url"]
-        assert client.call("orders/1/amount", {"amount": 100}, headers=auth, method="PATCH")[0] == 409
-        assert client.call("orders/1/confirm", {"receipt_verified": True, "bank_reference": "TESTE", "expected_total_cents": 1200}, headers=auth)[0] == 200
+        assert client.call(f"orders/{order['id']}/pix", method="GET")[0] == 401
+        assert client.call(f"orders/{order['id']}/pix", headers=auth, method="GET")[2]["pix_qr_data_url"] == order["pix_qr_data_url"]
+        assert client.call(f"orders/{order['id']}/amount", {"amount": 100}, headers=auth, method="PATCH")[0] == 409
+        assert client.call(f"orders/{order['id']}/confirm", {"receipt_verified": True, "bank_reference": "TESTE", "expected_total_cents": 1200}, headers=auth)[0] == 200
         assert send()[2]["status"] == "PAID" and send()[2]["pix_qr_data_url"] is None
         assert send()[2]["pix_copy_paste"] is None
         text = decode_v8_m(base64.b64decode(order["pix_qr_data_url"].split(",")[1]))
-        assert text == order["pix_copy_paste"] == pix.payload(1200, "MC1")
+        with app.database() as db:
+            txid = db.execute("SELECT txid FROM public_pix WHERE order_id=%s", (order["id"],)).fetchone()["txid"]
+        assert len(txid) == 25 and txid.isascii() and txid.isalnum()
+        assert text == order["pix_copy_paste"] == pix.payload(1200, txid)
+        text = pix.payload(1200, "MC1")
         fields = parse(text)
         assert fields == {"00":"01", "26":"0014br.gov.bcb.pix0117teste@example.com",
                           "52":"0000", "53":"986", "54":"12.00", "58":"BR",
@@ -128,12 +132,12 @@ def run():
         legacy_key = str(uuid4())
         original = send(operation=legacy_key)[2]
         with app.database() as db:
-            db.execute("ALTER TABLE public_pix DROP COLUMN payload")
+            db.execute("UPDATE public_pix SET payload=NULL WHERE order_id=%s", (original["id"],))
         fixture.load_app()
         with patch.dict(os.environ, PIX_KEY="outra@example.com"):
             status, _, old = send(operation=legacy_key)
         assert status == 200 and old == {**original, "pix_copy_paste": None}
-        print("OK: texto idêntico ao PNG, migração e recuperação de QR legado")
+        print("OK: texto idêntico ao PNG, recuperação de QR legado")
         print("OK: CRC, BR Code, leitura PNG, TXID, falhas, rollback, concorrência, conflito e reinício")
     finally:
         fixture.doClassCleanups()

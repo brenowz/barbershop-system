@@ -1,10 +1,12 @@
-"""Testes ASGI sem servidor externo, sem .env e com SQLite temporário."""
+"""Testes ASGI sem servidor externo, sem .env e com PostgreSQL temporário."""
 import asyncio
-import sys
+import os
 import importlib.util
 import json
 import shutil
+import subprocess
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -12,9 +14,32 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 from unittest.mock import patch
 
+import migrate
+import storage
 
-# Permite executar com o Python do sistema e as bibliotecas de QR do venv.
-sys.path.append(str(Path(__file__).parent / "venv" / "Lib" / "site-packages"))
+
+def stop_edge(process):
+    # Apenas o handle retornado pelo Popen desta suíte, com perfil temporário.
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=45)
+    except subprocess.TimeoutExpired:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=15)
+    time.sleep(1)  # O Edge ainda pode estar liberando arquivos do perfil.
+
+
+def isolated_database():
+    url = os.environ["MAURO_TEST_URL"]
+    if not url.startswith("postgresql://fixture:") or "@127.0.0.1:" not in url or not url.endswith("/fixture"):
+        raise RuntimeError("Execute run_tests.py")
+    return storage.factory(url, False)
+
+
+def remigrate():
+    migrate.migrate(isolated_database())
 
 
 class LoginTests(unittest.TestCase):
@@ -27,6 +52,7 @@ class LoginTests(unittest.TestCase):
             (root / folder).mkdir()
         cls.source = root / "backend" / "main.py"
         shutil.copyfile(Path(__file__).with_name("main.py"), cls.source)
+        remigrate()
         cls.load_app()
         cls.password_hash = cls.module.HASHER.hash("senha-de-teste")
 
@@ -34,9 +60,8 @@ class LoginTests(unittest.TestCase):
     def load_app(cls):
         spec = importlib.util.spec_from_file_location("isolated_main", cls.source)
         cls.module = importlib.util.module_from_spec(spec)
-        with patch("dotenv.load_dotenv"):
+        with patch("dotenv.load_dotenv"), patch("storage.factory", return_value=isolated_database()):
             spec.loader.exec_module(cls.module)
-        assert cls.module.DB_PATH.parent == cls.source.parent
 
     def setUp(self):
         self.now = datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -44,7 +69,7 @@ class LoginTests(unittest.TestCase):
         with self.module.database() as db:
             db.execute("DELETE FROM login_failures")
             db.execute("DELETE FROM login_sessions")
-            db.execute("INSERT OR IGNORE INTO admins(username, password_hash) VALUES (?, ?)",
+            db.execute("INSERT INTO admins(username, password_hash) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                        ("Admin", self.password_hash))
 
     def call(self, route, body=None, ip="192.0.2.1", headers=None, method=None):
@@ -103,7 +128,7 @@ class LoginTests(unittest.TestCase):
         self.now += timedelta(seconds=1)
         self.assertEqual(self.login(password="senha-de-teste")[0], 200)
         with self.module.database() as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM login_failures").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM login_failures").fetchone()["count"], 0)
 
     def test_sliding_window(self):
         self.login()
@@ -128,6 +153,14 @@ class LoginTests(unittest.TestCase):
                 "x-forwarded-for": f"198.51.100.{i}"})[0], 401)
         self.assertEqual(self.login()[0], 429)
         self.assertEqual(self.login(ip="192.0.2.2", password="senha-de-teste")[0], 200)
+
+    def test_trusted_proxy(self):
+        with patch.object(self.module, "TRUSTED", (self.module.ip_network("192.0.2.1/32"),)):
+            for i in range(5):
+                forwarded = f"203.0.113.{i}, 198.51.100.1"
+                self.assertEqual(self.login(str(i), headers={"x-forwarded-for": forwarded})[0], 401)
+            self.assertEqual(self.login(headers={"x-forwarded-for": "198.51.100.1"})[0], 429)
+            self.assertEqual(self.login(headers={"x-forwarded-for": "198.51.100.2"})[0], 401)
 
     def test_user(self):
         for i, user in enumerate(["Admin", " admin ", "ADMIN", "AdMin", "Ａdmin"]):

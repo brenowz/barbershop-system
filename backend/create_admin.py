@@ -1,9 +1,13 @@
 from getpass import getpass
 
-from main import HASHER, database
+import psycopg
+from argon2 import PasswordHasher
+import storage
+
+HASHER = PasswordHasher()
 
 
-def create_admin():
+def create_admin(database):
     print("\n=== Mauro Cortes: criar administrador ===\n")
 
     username = input("Usuário: ").strip()
@@ -26,7 +30,7 @@ def create_admin():
 
     with database() as db:
         existing = db.execute(
-            "SELECT id FROM admins WHERE username = ?",
+            "SELECT id FROM admins WHERE username = %s",
             (username,)
         ).fetchone()
 
@@ -35,11 +39,14 @@ def create_admin():
             return
 
         db.execute("""
-            INSERT INTO admins (username, password_hash) VALUES (?, ?)
+            INSERT INTO admins (username, password_hash) VALUES (%s, %s)
         """, (username, HASHER.hash(password)))
 
     print("\nAdministrador criado com sucesso!")
 
 
 if __name__ == "__main__":
-    create_admin()
+    try:
+        create_admin(storage.maintenance())
+    except psycopg.Error:
+        raise SystemExit("Falha ao criar administrador.") from None

@@ -1,7 +1,9 @@
-fastapi
-uvicorn[standard]
-pydantic
-argon2-cffi
-python-dotenv
+fastapi==0.143.3
+uvicorn==0.54.0
+pydantic==2.14.1
+argon2-cffi==25.1.0
+python-dotenv==1.2.4
 qrcode==8.2
 Pillow==13.0.0
+psycopg[binary]==3.3.10
+opentelemetry-api==1.45.2

@@ -3,6 +3,8 @@ import base64
 import binascii
 import os
 import re
+import secrets
+import string
 import unicodedata
 from io import BytesIO
 
@@ -71,9 +73,9 @@ def payload(cents, txid):
     return text + crc16(text)
 
 
-def generate(cents, order_id):
+def generate(cents):
     """Retorna o TXID, o PNG e o mesmo BR Code codificado na imagem."""
-    txid = f"MC{order_id}"
+    txid = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(25))
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,
                        box_size=8, border=4)
     code = payload(cents, txid)

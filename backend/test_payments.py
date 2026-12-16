@@ -1,4 +1,4 @@
-﻿"""Transições e histórico em cópia isolada com Pix fictício."""
+"""Transições e histórico em cópia isolada com Pix fictício."""
 import os
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
@@ -72,13 +72,13 @@ def run():
         with app.database() as db:
             row = db.execute("SELECT * FROM orders WHERE id=2").fetchone()
             assert row["rejected_by"] == "Admin" and row["rejected_at"] and not row["paid_at"]
-            db.executemany("""
-                INSERT INTO orders(customer_name,total_cents,status,created_at,paid_at,bank_reference)
-                VALUES ('Legado', 1234, 'PAID', ?, ?, ?)
-            """, [(app.now_text(), "2020-01-01T00:00:00+00:00", ref)
-                  for ref in [" old ", "OLD"] + [None]*205])
-            db.execute("INSERT INTO orders(customer_name,total_cents,status,created_at) VALUES ('Antigo', 100, 'NEEDS_REVIEW', ?)", (app.now_text(),))
-        app.initialize_database()
+            db.cursor().executemany("""
+                INSERT INTO orders(customer_name,total_cents,status,created_at,paid_at,bank_reference,confirmed_by)
+                VALUES ('Legado', 1234, 'PAID', %s, %s, %s, 'Operador anterior')
+            """, [("2019-12-31T00:00:00+00:00", "2020-01-01T00:00:00+00:00", ref)
+                  for ref in ["OTHER", "OLD"] + [None]*205])
+            db.execute("INSERT INTO orders(customer_name,total_cents,status,created_at) VALUES ('Antigo', 100, 'NEEDS_REVIEW', %s)", (app.now_text(),))
+        test_login.remigrate()
         legacy = get("orders")["orders"][0]["id"]
         assert act(legacy, "confirm", "NEW") == 409
         assert act(legacy, "amount") == 200
@@ -100,7 +100,7 @@ def run():
             assert client.call(path, data, headers=auth)[0] == 409
         assert get("orders")["summary"]["received_cents"] == before["received_cents"] + 4800
         with app.database() as db:
-            assert db.execute("SELECT COUNT(*) FROM orders WHERE confirmed_by='Admin' AND bank_reference IS NULL").fetchone()[0] == 4
+            assert db.execute("SELECT COUNT(*) FROM orders WHERE confirmed_by='Admin' AND bank_reference IS NULL").fetchone()["count"] == 4
         print("OK: conferência obrigatória, quatro pagamentos sem referência e totais")
         first = get("payments")
         assert first["pages"] > 8
@@ -110,9 +110,9 @@ def run():
         assert all(o["status"] == "PAID" for o in rows)
         dates = [(o["paid_at"], o["id"]) for o in rows]
         assert dates == sorted(dates, reverse=True)
-        assert [o["bank_reference"] for o in rows[-2:]] == ["OLD", " old "]
+        assert [o["bank_reference"] for o in rows[-2:]] == ["OLD", "OTHER"]
         assert get("orders")["summary"]["received_cents"] == sum(o["total_cents"] for o in rows)
-        print("OK: legado, duplicatas preservadas, histórico paginado", len(rows), "pagamentos")
+        print("OK: legado, referências únicas, histórico paginado", len(rows), "pagamentos")
     finally:
         fixture.doClassCleanups()
 
