@@ -1,41 +1,5 @@
 # Mauro Cortes Barbershop
 
-## Diagnóstico temporário de proxies no Render
-
-1. Use o serviço de homologação com a mesma entrada de produção. Confira o Start Command abaixo com `--no-proxy-headers --no-access-log` e mantenha TRUSTED_PROXY_CIDRS inalterado durante a comparação. Sem essas opções o par ASGI pode já ter sido substituído ou aparecer em logs de acesso.
-2. Após publicar o código, execute localmente em terminal privado. O script gera os quatro valores para Environment. Não compartilhe a saída nem grave no repositório.
-
-```powershell
-$keys = 1..4 | ForEach-Object { [guid]::NewGuid().ToString() }
-"PROXY_TRACE_KEYS=" + ($keys -join ",")
-"PROXY_TRACE_UNTIL=" + ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 1800)
-"PROXY_TRACE_ENABLED=1"
-backend/venv/Scripts/python.exe -c "import secrets; print('PROXY_TRACE_SECRET='+secrets.token_hex(32))"
-```
-
-3. Salve e faça o deploy das variáveis. A janela são os 30 minutos anteriores ao timestamp Unix em segundos, incluindo o tempo do deploy. Use segredo exclusivo por rodada e até oito UUIDs minúsculos separados por vírgulas sem espaços. Apenas POST /api/orders com chave selecionada e entrada validada gera evento. O segredo nunca vai para o cliente.
-4. No mesmo PowerShell, ajuste a URL. O serviço inexistente provoca 422 antes da reserva da cota ou criação de pedido. Confira a mensagem de serviço inválido. Faça as três primeiras chamadas no Wi-Fi. Depois conecte o computador ao hotspot 5G e execute a quarta.
-
-```powershell
-$url = "https://SEU-SERVICO.onrender.com/api/orders"
-function Invoke-ProxySample([int]$index, [string]$xff) {
-    $headers = @{"Idempotency-Key"=$keys[$index-1]}
-    if ($xff) { $headers["X-Forwarded-For"] = $xff }
-    $body = '{"customer_name":"Teste","service_ids":["diag_inexistente"],"expected_prices_cents":{"diag_inexistente":1}}'
-    try { Invoke-RestMethod -Uri $url -Method Post -Headers $headers -ContentType application/json -Body $body }
-    catch { $_.Exception.Response.StatusCode; $_.ErrorDetails.Message }
-}
-Invoke-ProxySample 1
-Invoke-ProxySample 2 "192.0.2.11"
-Invoke-ProxySample 3 "198.51.100.12, 203.0.113.13"
-# Troque para 5G antes desta linha
-Invoke-ProxySample 4
-```
-
-5. Filtre Logs por `proxy_trace`. O número sample corresponde à posição do UUID. Comece pelo peer ASGI e siga nearest_first do mais próximo ao mais distante (até 12 entradas, truncated indica corte, xff_fields conta cabeçalhos). trusted reflete apenas a configuração atual. Compare os IDs HMAC na mesma rodada. effective identifica a origem usada no limite. unknown indica origem indeterminada. Com peer não confiável, effective coincide com peer mesmo que haja saltos diferentes. Um salto que varia por rede é uma pista, nunca autorização para confiar nele.
-6. Espere effective igual em 1–3 e diferente em 4. Se variar com a falsificação na mesma rede, investigue a entrada antes de liberar. Se continuar compartilhado, confirme com o provedor quais pares e saltos são controlados e como sanitizam XFF. Só então configure CIDRs mínimos confirmados e repita. Não deduza CIDRs dos IDs. Em homologação isolada confirme também o 429 conforme o roteiro de cota abaixo, usando pedidos válidos com UUIDs inéditos a cada tentativa. Repetições idempotentes podem retornar 200 mesmo com cota esgotada.
-7. Remova as quatro variáveis PROXY_TRACE_* e faça novo deploy. Repita a amostra 1 e confirme ausência de novos eventos. Descarte o segredo e restrinja os logs existentes até expirar a retenção. Para retirar o código, remova log_proxy_trace, import hmac, argumento trace_key e sua chamada em ip_bucket, restaure ip_bucket(request) em create_order e remova o bloco de diagnóstico e imports json/time adicionados em test_priority.py. Rode a suíte e publique novamente.
-
 O FastAPI serve o site, o painel e a API na mesma origem. O PostgreSQL guarda pedidos, itens, imagens Pix, sessões e limites. O esquema mauro começa vazio. Guarde os SQLite e backups antigos offline. Não há importação automática. Se houver histórico real, reconcilie os saldos e planeje uma importação validada antes da troca. IDs numéricos podem coincidir entre instalações. Novos TXIDs usam 25 caracteres alfanuméricos aleatórios e unicidade no PostgreSQL. Os identificadores MC existentes, imagens e textos permanecem intactos.
 
 ## Preparação local
@@ -110,7 +74,11 @@ Em caso de 503, compare horário, status das duas sondas e evento do servidor. `
 
 No Windows, preserve SystemRoot ao montar um ambiente de teste. No ensaio isolado com o ambiente apagado, a 126ª emissão falhou ao abrir a conexão porque libpq não conseguiu gerar o nonce SCRAM. Com apenas SystemRoot restaurado, passaram as 150 emissões. O executor normal mantém as variáveis do sistema. Esse resultado local não explica automaticamente um 503 remoto. Para distinguir falhas de conexão, configuração, transação ou commit, consulte os campos phase, reason e elapsed_ms junto com a operação e o SQLSTATE. Uma falha de commit pode deixar o resultado incerto. Confira os pendentes antes de repetir a operação.
 
-### Homologar o proxy em duas redes
+### Limitação conhecida no Render
+
+Até a confirmação oficial do Render sobre os proxies e o tratamento dos cabeçalhos, mantenha TRUSTED_PROXY_CIDRS vazio. Clientes de redes diferentes que chegam pelo mesmo proxy podem dividir as 10 emissões em 600 segundos e o limite de login por IP. Um cliente pode receber 429 devido à atividade de outro. Respeite Retry-After e mantenha os limites. A verificação abaixo fica para depois da confirmação.
+
+#### Homologar o proxy em duas redes
 
 1. Use um serviço de homologação com base descartável e Pix fictício. Configure temporariamente PUBLIC_ORDER_LIMIT=1 e PUBLIC_ORDER_WINDOW_SECONDS=120. Mantenha --no-proxy-headers. Não colete nem publique endereços IP.
 2. Em Wi-Fi, gere uma cobrança fictícia e inicie um novo atendimento com outra chave. Espere 201 e depois 429. Recuperar o mesmo pedido retorna 200 e não mede a cota.
@@ -127,28 +95,13 @@ O migrador retira concessões PUBLIC das tabelas e sequências do esquema dedica
 
 Com as variáveis PG acima e a conta de manutenção, use uma pasta privada criptografada fora do projeto. Faça cópia diária e antes de mudanças, guarde uma segunda cópia criptografada offline e teste a restauração periodicamente. O arquivo contém dados pessoais, QR, hashes e sessões. O formato custom não cifra o conteúdo.
 
-```powershell
-$file = "C:\privado\mauro-$(Get-Date -Format yyyyMMdd-HHmmss).dump"
-pg_dump -W -Fc -n mauro -f $file
-if ($LASTEXITCODE -ne 0) { throw 'Backup falhou' }
-pg_restore --list $file
-Get-FileHash $file -Algorithm SHA256
-```
-
-Para restaurar, prepare um destino **vazio e isolado**. Reconfigure PGHOST, PGUSER, PGDATABASE e CA para esse destino. Verifique o hash e confirme a identidade do destino com psql antes de continuar. Crie o papel como acima. Não use --clean.
-
-```powershell
-pg_restore -W -e -1 --no-owner --no-acl -d $env:PGDATABASE $file
-if ($LASTEXITCODE -ne 0) { throw 'Restauração falhou' }
-& $p backend/migrate.py
-psql -X -W -c "SELECT status,count(*),sum(total_cents) FROM mauro.orders GROUP BY status"
-```
-
-Informe a URI do destino à migração. Compare totais e contagens com o fechamento, confira QR e histórico, invalide sessões restauradas com `DELETE FROM mauro.login_sessions` somente no destino isolado e revise as contas. Antes de uma troca real suspenda escritas, reconcilie pagamentos posteriores ao backup e verifique as sequências e a correspondência entre pedidos, TXIDs e comprovantes. Só então atualize os segredos do serviço.
+Siga o [roteiro de backup, restauração isolada e limpeza](ENTREGA.md). O pg_dump 16.15 é incompatível com o servidor 17.12. Use o conjunto PostgreSQL 17 em paralelo ao 16.
 
 ## Recebedor e conciliação Pix
 
 Configure os valores reais apenas no ambiente privado de operação.
+
+No serviço existente do Render, abra [Environment](https://render.com/docs/configure-environment-variables), edite as três variáveis abaixo e remova eventuais variáveis do diagnóstico antigo. Use **Save only** para aguardar a publicação autorizada. Os valores entram em vigor no próximo deploy. Mantenha o plano Free e as demais configurações de produção acima. Depois do deploy confira /api/health/db e gere um pedido público novo com chave de idempotência inédita. Teste o QR e o Copia e Cola. A sonda do banco não valida o Pix.
 
 | Variável | Valor esperado |
 | --- | --- |

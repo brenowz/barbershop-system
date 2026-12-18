@@ -1,7 +1,6 @@
 """API, persistência PostgreSQL e páginas do Mauro Cortes Barbershop."""
 
 import hashlib
-import hmac
 import json
 import logging
 import math
@@ -522,7 +521,7 @@ def manual_pix(order: ManualPix, response: Response, idempotency_key: UUID = Hea
 def create_order(order: OrderCreate, request: Request, response: Response,
                  idempotency_key: UUID = Header()):
     return issue_pix(order, response, idempotency_key,
-                     bucket=ip_bucket(request, idempotency_key))
+                     bucket=ip_bucket(request))
 
 
 def reserve_public_issue(db, bucket):
@@ -645,46 +644,7 @@ def issued_order(row, png, admin, payload):
 # LOGIN ADMINISTRATIVO
 # ==========================================
 
-def log_proxy_trace(request, key, host):
-    if os.getenv("PROXY_TRACE_ENABLED") != "1":
-        return
-    try:
-        until = int(os.getenv("PROXY_TRACE_UNTIL", "0"))
-        secret = os.getenv("PROXY_TRACE_SECRET", "")
-        keys = os.getenv("PROXY_TRACE_KEYS", "").split(",")
-        if not (0 < until - datetime.now(timezone.utc).timestamp() <= 1800
-                and re.fullmatch(r"[0-9a-f]{64}", secret)
-                and len(keys) <= 8 and str(key) in keys):
-            return
-
-        def identify(value):
-            try:
-                if "%" in value:
-                    return "invalid"
-                address = ip_address(value.strip())
-            except ValueError:
-                return "invalid"
-            canonical = str(getattr(address, "ipv4_mapped", None) or address)
-            tag = hmac.digest(bytes.fromhex(secret), canonical.encode(), "sha256").hex()[:24]
-            return {"id": tag, "trusted": any(address in net for net in TRUSTED)}
-
-        fields = request.headers.getlist("x-forwarded-for")
-        entries = ",".join(fields).rsplit(",", 12) if fields else []
-        trace = {
-            "sample": keys.index(str(key)) + 1,
-            "peer": identify(request.client.host) if request.client else "invalid",
-            "xff_fields": len(fields),
-            "nearest_first": [identify(v) for v in reversed(entries[-12:])],
-            "truncated": len(entries) > 12,
-            "effective": identify(host)["id"] if host != "unknown" else "unknown",
-        }
-        logging.getLogger("uvicorn.error").info("proxy_trace %s", json.dumps(trace))
-    except Exception:
-        # Diagnóstico opcional nunca deve impedir a emissão nem expor a exceção.
-        return
-
-
-def ip_bucket(request, trace_key=None):
+def ip_bucket(request):
     # O servidor ASGI deve aceitar cabeçalhos de proxy só de proxies confiáveis.
     host = request.client.host if request.client else "unknown"
     try:
@@ -700,8 +660,6 @@ def ip_bucket(request, trace_key=None):
         host = str(getattr(address, "ipv4_mapped", None) or address)
     except ValueError:
         host = "unknown"
-    if trace_key is not None:
-        log_proxy_trace(request, trace_key, host)
     return "ip:" + hash_token(host)
 
 
