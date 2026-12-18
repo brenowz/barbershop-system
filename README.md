@@ -1,5 +1,41 @@
 # Mauro Cortes Barbershop
 
+## Diagnóstico temporário de proxies no Render
+
+1. Use o serviço de homologação com a mesma entrada de produção. Confira o Start Command abaixo com `--no-proxy-headers --no-access-log` e mantenha TRUSTED_PROXY_CIDRS inalterado durante a comparação. Sem essas opções o par ASGI pode já ter sido substituído ou aparecer em logs de acesso.
+2. Após publicar o código, execute localmente em terminal privado. O script gera os quatro valores para Environment. Não compartilhe a saída nem grave no repositório.
+
+```powershell
+$keys = 1..4 | ForEach-Object { [guid]::NewGuid().ToString() }
+"PROXY_TRACE_KEYS=" + ($keys -join ",")
+"PROXY_TRACE_UNTIL=" + ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 1800)
+"PROXY_TRACE_ENABLED=1"
+backend/venv/Scripts/python.exe -c "import secrets; print('PROXY_TRACE_SECRET='+secrets.token_hex(32))"
+```
+
+3. Salve e faça o deploy das variáveis. A janela são os 30 minutos anteriores ao timestamp Unix em segundos, incluindo o tempo do deploy. Use segredo exclusivo por rodada e até oito UUIDs minúsculos separados por vírgulas sem espaços. Apenas POST /api/orders com chave selecionada e entrada validada gera evento. O segredo nunca vai para o cliente.
+4. No mesmo PowerShell, ajuste a URL. O serviço inexistente provoca 422 antes da reserva da cota ou criação de pedido. Confira a mensagem de serviço inválido. Faça as três primeiras chamadas no Wi-Fi. Depois conecte o computador ao hotspot 5G e execute a quarta.
+
+```powershell
+$url = "https://SEU-SERVICO.onrender.com/api/orders"
+function Invoke-ProxySample([int]$index, [string]$xff) {
+    $headers = @{"Idempotency-Key"=$keys[$index-1]}
+    if ($xff) { $headers["X-Forwarded-For"] = $xff }
+    $body = '{"customer_name":"Teste","service_ids":["diag_inexistente"],"expected_prices_cents":{"diag_inexistente":1}}'
+    try { Invoke-RestMethod -Uri $url -Method Post -Headers $headers -ContentType application/json -Body $body }
+    catch { $_.Exception.Response.StatusCode; $_.ErrorDetails.Message }
+}
+Invoke-ProxySample 1
+Invoke-ProxySample 2 "192.0.2.11"
+Invoke-ProxySample 3 "198.51.100.12, 203.0.113.13"
+# Troque para 5G antes desta linha
+Invoke-ProxySample 4
+```
+
+5. Filtre Logs por `proxy_trace`. O número sample corresponde à posição do UUID. Comece pelo peer ASGI e siga nearest_first do mais próximo ao mais distante (até 12 entradas, truncated indica corte, xff_fields conta cabeçalhos). trusted reflete apenas a configuração atual. Compare os IDs HMAC na mesma rodada. effective identifica a origem usada no limite. unknown indica origem indeterminada. Com peer não confiável, effective coincide com peer mesmo que haja saltos diferentes. Um salto que varia por rede é uma pista, nunca autorização para confiar nele.
+6. Espere effective igual em 1–3 e diferente em 4. Se variar com a falsificação na mesma rede, investigue a entrada antes de liberar. Se continuar compartilhado, confirme com o provedor quais pares e saltos são controlados e como sanitizam XFF. Só então configure CIDRs mínimos confirmados e repita. Não deduza CIDRs dos IDs. Em homologação isolada confirme também o 429 conforme o roteiro de cota abaixo, usando pedidos válidos com UUIDs inéditos a cada tentativa. Repetições idempotentes podem retornar 200 mesmo com cota esgotada.
+7. Remova as quatro variáveis PROXY_TRACE_* e faça novo deploy. Repita a amostra 1 e confirme ausência de novos eventos. Descarte o segredo e restrinja os logs existentes até expirar a retenção. Para retirar o código, remova log_proxy_trace, import hmac, argumento trace_key e sua chamada em ip_bucket, restaure ip_bucket(request) em create_order e remova o bloco de diagnóstico e imports json/time adicionados em test_priority.py. Rode a suíte e publique novamente.
+
 O FastAPI serve o site, o painel e a API na mesma origem. O PostgreSQL guarda pedidos, itens, imagens Pix, sessões e limites. O esquema mauro começa vazio. Guarde os SQLite e backups antigos offline. Não há importação automática. Se houver histórico real, reconcilie os saldos e planeje uma importação validada antes da troca. IDs numéricos podem coincidir entre instalações. Novos TXIDs usam 25 caracteres alfanuméricos aleatórios e unicidade no PostgreSQL. Os identificadores MC existentes, imagens e textos permanecem intactos.
 
 ## Preparação local

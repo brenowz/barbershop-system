@@ -1,5 +1,7 @@
 """Regressões da fase 2. Usa somente a cópia isolada de test_login."""
 import asyncio
+import json
+import time
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -82,6 +84,37 @@ def run():
         module.utc_now = lambda: client.now
         status, headers, _ = issue(str(uuid4()), forwarded="203.0.113.8")
         assert status == 429 and headers[b"retry-after"] == b"600"
+        blocked = str(uuid4())
+        with patch.dict(os.environ, PROXY_TRACE_ENABLED="0", PROXY_TRACE_SECRET="ab"*32,
+                        PROXY_TRACE_KEYS=f"{key},{blocked}",
+                        PROXY_TRACE_UNTIL=str(int(time.time()) + 900)), \
+                patch.object(module.logging.getLogger("uvicorn.error"), "info") as log:
+            assert issue(key)[0] == 200
+            os.environ["PROXY_TRACE_ENABLED"] = "1"
+            assert issue(str(uuid4()))[0] == 429
+            log.assert_not_called()
+
+            def sample(k, forwarded, status=200):
+                log.reset_mock()
+                assert issue(k, forwarded=forwarded)[0] == status
+                log.assert_called_once()
+                raw = log.call_args.args[1]
+                assert all(v not in raw for v in (k, "ab"*32, "192.0.", "203.0.", "bad"))
+                return json.loads(raw)
+
+            a = sample(blocked, "203.0.113.9", 429)
+            assert a["sample"] == 2 and a["effective"] == a["peer"]["id"]
+            with patch.object(module, "TRUSTED", (module.ip_network("192.0.2.1/32"),)):
+                b = sample(key, "bad, 203.0.113.9")
+                assert b["nearest_first"][1] == "invalid" and b["peer"]["trusted"]
+                assert b["effective"] == a["nearest_first"][0]["id"]
+                assert sample(key, "192.0.2.8, 203.0.113.9")["effective"] == b["effective"]
+                assert sample(key, "203.0.113.10")["effective"] != b["effective"]
+                assert sample(key, "bad")["effective"] == "unknown"
+            log.reset_mock()
+            os.environ["PROXY_TRACE_UNTIL"] = "1"
+            assert issue(key)[0] == 200
+            log.assert_not_called()
         assert issue(key)[0:3:2] == (200, first[2])
         assert issue(str(uuid4()), ip="192.0.2.2")[0] == 201
         client.now += timedelta(seconds=599)
